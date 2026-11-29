@@ -52,8 +52,8 @@ install_into "$REPO"
   || fail 'installer did not write an executable bridge script'
 pass 'bridge script installed'
 
-[[ "$(cat "$REPO/.git/review-feedback/VERSION")" == "2" ]] \
-  || fail 'VERSION is not 2'
+[[ "$(cat "$REPO/.git/review-feedback/VERSION")" == "3" ]] \
+  || fail 'VERSION is not 3'
 pass 'VERSION written'
 
 git -C "$REPO" config --local --get alias.review-note >/dev/null \
@@ -109,6 +109,9 @@ pass 'header derived from git, body preserved'
 grep -q "^replies_to:" "$path" && fail 'first round must not carry replies_to' || true
 pass 'replies_to omitted on first round'
 
+grep -q "^verdict:" "$path" && fail 'a round without --verdict must not carry verdict' || true
+pass 'verdict omitted when not given'
+
 path2=$(git review-note --as claude --role author --replies-to 1 -m 'fixed in abc1234')
 [[ "$path2" == *"/002-claude-$SHORT.md" ]] || fail "second round path wrong: $path2"
 grep -q "^replies_to:  1$" "$path2" || fail 'replies_to not recorded'
@@ -136,6 +139,22 @@ printf 'from a file\n' > "$TMP_DIR/body.md"
 path3=$(git review-note --as codex --role reviewer -F "$TMP_DIR/body.md")
 grep -q 'from a file' "$path3" || fail '-F body not used'
 pass '-F reads the body from a file'
+
+# A separate thread keeps the read-path counts below unchanged.
+git branch yao/verdicts
+path4=$(git review-note --as codex --role reviewer --branch yao/verdicts --verdict findings -m 'P2 off by one')
+grep -q "^verdict:     findings$" "$path4" || fail 'findings verdict not recorded'
+path5=$(git review-note --as codex --role reviewer --branch yao/verdicts --verdict converged -m 'nothing actionable')
+grep -q "^verdict:     converged$" "$path5" || fail 'converged verdict not recorded'
+pass '--verdict recorded in the reviewer header'
+
+out=$(git review-note --as claude --role author --branch yao/verdicts --verdict converged -m x 2>&1) \
+  && fail '--verdict on an author round should exit non-zero' || true
+[[ "$out" == *"--verdict"* ]] || fail "author verdict error should name the flag: $out"
+out=$(git review-note --as codex --role reviewer --branch yao/verdicts --verdict maybe -m x 2>&1) \
+  && fail 'invalid --verdict should exit non-zero' || true
+[[ "$out" == *"maybe"* ]] || fail "bad verdict error should name the value: $out"
+pass 'invalid or author --verdict rejected'
 
 status=$(git status --short)
 [[ -z "$status" ]] || fail "writing a round dirtied the tree: $status"
@@ -227,7 +246,7 @@ out=$(cd "$LEGACY" && git review-feedback --as codex --list)
 [[ "$out" == *"no threads yet"* ]] || fail "upgraded alias not replaced: $out"
 pass 'upgrade replaces the old alias'
 
-[[ "$(cat "$LEGACY/.git/review-feedback/VERSION")" == "2" ]] || fail 'upgrade did not write VERSION'
+[[ "$(cat "$LEGACY/.git/review-feedback/VERSION")" == "3" ]] || fail 'upgrade did not write VERSION'
 pass 'upgrade writes VERSION'
 
 printf 'all review-bridge tests passed\n'

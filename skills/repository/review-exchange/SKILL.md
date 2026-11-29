@@ -22,7 +22,7 @@ across linked worktrees.
 ## Install or upgrade the bridge
 
 Run `git review-feedback --as <your-name> --list` first. If the alias is
-missing, or `VERSION` is absent or below 2, offer to run this installer. Ask
+missing, or `VERSION` is absent or below 3, offer to run this installer. Ask
 before running it; do not install unprompted.
 
 <!-- INSTALLER-BEGIN -->
@@ -35,7 +35,7 @@ common=$(git rev-parse --git-common-dir) || {
 store="$(cd "$common" && pwd -P)/review-feedback"
 
 mkdir -p "$store/bin" "$store/threads" "$store/cursors"
-printf '2\n' > "$store/VERSION"
+printf '3\n' > "$store/VERSION"
 
 cat > "$store/bin/review-bridge" <<'REVIEW_BRIDGE_EOF'
 #!/usr/bin/env bash
@@ -44,7 +44,7 @@ cat > "$store/bin/review-bridge" <<'REVIEW_BRIDGE_EOF'
 # installer to upgrade.
 set -euo pipefail
 
-FORMAT_VERSION=2
+FORMAT_VERSION=3
 
 die() { printf 'review-bridge: %s\n' "$1" >&2; exit 2; }
 
@@ -74,6 +74,7 @@ usage() {
   cat >&2 <<'USAGE'
 usage:
   git review-note     --as <name> --role reviewer|author
+                      [--verdict converged|findings]   (reviewer only)
                       [--branch <b>] [--base <b>] [--replies-to <n>]
                       [-F <file> | -m <text>]
   git review-feedback --as <name> [--branch <b>] [--all] [--peek] [--list]
@@ -131,11 +132,12 @@ agent_of() {
 }
 
 cmd_note() {
-  local agent='' role='' branch='' base='' replies_to='' body_file='' message='' have_message=0
+  local agent='' role='' verdict='' branch='' base='' replies_to='' body_file='' message='' have_message=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --as)         agent=${2:-}; shift 2 ;;
       --role)       role=${2:-}; shift 2 ;;
+      --verdict)    verdict=${2:-}; shift 2 ;;
       --branch)     branch=${2:-}; shift 2 ;;
       --base)       base=${2:-}; shift 2 ;;
       --replies-to) replies_to=${2:-}; shift 2 ;;
@@ -152,6 +154,12 @@ cmd_note() {
     reviewer|author) ;;
     '') die 'missing --role reviewer|author' ;;
     *)  die "invalid --role: $role (expected reviewer or author)" ;;
+  esac
+  case "$verdict" in
+    '') ;;
+    converged|findings)
+      [ "$role" = reviewer ] || die '--verdict is only valid with --role reviewer' ;;
+    *) die "invalid --verdict: $verdict (expected converged or findings)" ;;
   esac
 
   [ -n "$branch" ] || branch=$(current_branch)
@@ -205,6 +213,9 @@ cmd_note() {
     printf 'round:       %d\n' "$n"
     printf 'agent:       %s\n' "$agent"
     printf 'role:        %s\n' "$role"
+    if [ -n "$verdict" ]; then
+      printf 'verdict:     %s\n' "$verdict"
+    fi
     printf 'branch:      %s\n' "$branch"
     printf 'base:        %s\n' "$base"
     printf 'commit:      %s\n' "$commit"
@@ -353,7 +364,12 @@ Use `--peek` to check for unread rounds without marking them read.
 
 Review the changes since the merge base with the base branch: what would merge.
 
-Write one round with `--role reviewer`:
+Write one round with `--role reviewer` and a verdict: `--verdict converged`
+when Findings and Open questions are both empty, `--verdict findings`
+otherwise. The verdict goes into the round header, so a tool can tell when a
+review has converged without reading the prose.
+
+The round contains:
 
 - **Findings**, in severity order. Each cites `file:line`, the triggering
   input or state, and the wrong result. Include only actionable findings.
@@ -397,7 +413,8 @@ those requested.
 
 ## Convergence
 
-A reviewer round with no findings or open questions establishes convergence.
+A reviewer round with no findings or open questions establishes convergence;
+its header says `verdict: converged`.
 Either agent may report it; neither may declare it on the other's behalf.
 An author who believes the work is done says so and leaves the thread open
 for the reviewer.
@@ -411,6 +428,8 @@ the branch in the PR body through `review-guide`, or an entry through
 ## Red flags
 
 - Writing a round without reading the unread ones.
+- Writing a reviewer round without `--verdict`, or with a verdict that
+  disagrees with its Findings and Open questions.
 - Producing findings because the last round was empty and an empty round felt
   like a failure. It is not.
 - Marking a finding fixed with no commit that fixes it.
