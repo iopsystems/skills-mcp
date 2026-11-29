@@ -1276,13 +1276,13 @@ mod tests {
     }
 
     #[test]
-    fn review_guide_evals_cover_key_scenarios() {
-        let raw = include_str!("../skills/repository/review-guide/evals/trigger-evals.json");
+    fn pr_guide_evals_cover_key_scenarios() {
+        let raw = include_str!("../skills/repository/pr-guide/evals/trigger-evals.json");
         let value: serde_json::Value =
-            serde_json::from_str(raw).expect("review-guide evals should be valid JSON");
+            serde_json::from_str(raw).expect("pr-guide evals should be valid JSON");
         let evals = value["evals"]
             .as_array()
-            .expect("review-guide evals should contain an evals array");
+            .expect("pr-guide evals should contain an evals array");
 
         assert_eq!(evals.len(), 68);
         for eval in evals {

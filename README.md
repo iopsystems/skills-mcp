@@ -243,7 +243,7 @@ skills-mcp
 │   ├── diagrams from code ······· architecture-diagram · dataflow-diagram
 │   │                              format-layout-diagram
 │   ├── prose with a change ······ technical-prose · sweep-comments
-│   │                              review-guide · review-exchange
+│   │                              pr-guide · review-exchange
 │   └── pages a team reads alone ·· sharable-artifact
 │
 ├── ACTIVE ─ knowledge vault
@@ -300,7 +300,7 @@ The rest of this section is the same map with a line of purpose on each entry.
   uncertainty, and the strength of its evidence.
 - `sweep-comments` — comments and docstrings held to that bar, and swept for
   staleness before a pull request.
-- `review-guide` *(beta)* — the pull-request body written as a guide for the
+- `pr-guide` *(beta)* — the pull-request body written as a guide for the
   person who has to review it.
 - `review-exchange` — threaded review notes exchanged with a second local agent
   over a repo-local git bridge.

@@ -225,7 +225,7 @@
     },
     {
       "name": "reader inherited from the caller",
-      "prompt": "review-guide is producing a pull-request body for a reviewer outside the subsystem; apply the prose bar to it.",
+      "prompt": "pr-guide is producing a pull-request body for a reviewer outside the subsystem; apply the prose bar to it.",
       "expectations": [
         "Take the reader from the calling skill rather than asking again",
         "Apply the cold read for that reader",
