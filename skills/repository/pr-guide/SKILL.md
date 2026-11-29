@@ -1,5 +1,5 @@
 ---
-name: review-guide
+name: pr-guide
 description: |
   Draft or revise a pull-request body for its reviewer: the problem and resulting
   behavior, consequential choices, where to look closely, and validation with
@@ -12,7 +12,7 @@ description: |
   `engineering-journal`.
 ---
 
-# Review guide
+# PR guide
 
 Write for a competent engineer reviewing this change without the author's
 conversation history. The reviewer has the diff. The body supplies the reason

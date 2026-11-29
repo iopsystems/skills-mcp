@@ -422,7 +422,7 @@ for the reviewer.
 ## What this is not
 
 The `.git/` store is lost on a fresh clone. Put conclusions that must outlive
-the branch in the PR body through `review-guide`, or an entry through
+the branch in the PR body through `pr-guide`, or an entry through
 `engineering-journal`. Do not commit the thread into the repository.
 
 ## Red flags
