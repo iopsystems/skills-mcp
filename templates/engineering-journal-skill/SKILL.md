@@ -17,15 +17,15 @@ layer. Do not journal a self-evident one-line change.
 Read and fill the [project profile](references/project-profile.md) before writing
 an entry. Discover repository instructions, existing journal entries and index,
 Git history, frontmatter, derived documents, and validation commands rather than
-guessing. Preserve established paths, headings, lifecycle extensions, and index
-shape. Ask one narrow question if conventions conflict and the answer changes
-where or how records are written.
+guessing. Preserve established paths, headings, lifecycle extensions, index
+mode, and index shape. Ask one narrow question if conventions conflict and the
+answer changes where or how records are written.
 
 The completed profile is mandatory project configuration. Recheck it before an
 open, close, or reconciliation operation. If no convention exists, propose
-`docs/journal/YYYY-MM-DD-short-slug.md` with `docs/journal/README.md`, but obtain
-approval before bootstrapping them. Do not create a project-wide backlog by
-default.
+`docs/journal/YYYY-MM-DD-short-slug.md` and an index mode chosen as below, with
+`docs/journal/README.md` unless the mode is `none`, but obtain approval before
+bootstrapping them. Do not create a project-wide backlog by default.
 
 Search existing records and Git history before opening an entry. Extend the
 existing record when it covers the same effort; do not create parallel history.
@@ -64,6 +64,33 @@ preference:
 
 State the selected mode. Both modes use one entry for the whole lifecycle; do
 not split opening and closure into separate records.
+
+## Index Mode
+
+The profile's index mode says whether a file besides the entries records the
+journal. With no recorded mode, it is `full`, and a profile filled before this
+field existed is complete without it.
+
+- `full` — the index holds one row per entry, and opening, updating, closing,
+  and reconciling keep it current.
+- `light` — the index states the convention and may list a few notable entries
+  by hand. Opening, updating, or closing an effort never edits it.
+- `none` — no index file. The directory, with entries named
+  `YYYY-MM-DD-<slug>.md`, is the chronological index, and entry frontmatter is
+  the only record of status. Never create an index in this mode.
+
+Choose `none` or `light` when several efforts are usually open at once on
+different branches: each one's pull request edits the shared index, so every
+merge forces the others to rebase. Choose `full` when efforts run one at a
+time, where the table is cheap and shows every status at a glance.
+
+Without an index, list entries with the profile's listing command, or from
+their frontmatter:
+
+```sh
+grep -m1 -H '^status:' docs/journal/[0-9]*.md | sort            # oldest first
+grep -m1 -H '^status:' docs/journal/[0-9]*.md | grep ': open$'  # open only
+```
 
 ## Lifecycle Contract
 
@@ -170,10 +197,10 @@ skill, open an issue, or send a report upstream unless the user separately asks.
 
 ### Open or update
 
-Create or update the single entry and its project-specific index row together.
-Capture the goal, scope, known evidence, decision criteria where meaningful,
-intended approach, current result, and unresolved items. In intent-first mode,
-land the record before implementation.
+Create or update the single entry and, in `full` index mode, its
+project-specific index row together. Capture the goal, scope, known evidence,
+decision criteria where meaningful, intended approach, current result, and
+unresolved items. In intent-first mode, land the record before implementation.
 
 When updating, re-read authoritative code, history, and evidence. Update the
 profile-defined date field, implementation, evidence, outcome, blocker, restart
@@ -186,15 +213,25 @@ confirmation.
 For `shipped`, cite what landed, where it landed, and how it was verified. For
 `no-go`, cite the observed mechanism and reopen condition. For `superseded`,
 verify the replacement exists and explain the relationship. Update the entry,
-index, and affected durable derived documents in the same change.
+the index in `full` mode, and affected durable derived documents in the same
+change.
 
 ### Reconcile
 
 Scan journal entries except the index and treat entry frontmatter as source of
 truth. Check required fields, allowed states and transitions, date ordering,
-supersession targets, closure evidence, index membership and metadata, and links
-to deferred work. Repair mechanical index drift. For a change requiring judgment,
-report the exact proposed edit before applying it.
+supersession targets and that `superseded_by` appears only on superseded
+entries, closure evidence, and links to deferred work.
+
+- In `full` mode, also check index membership and metadata, and repair
+  mechanical index drift.
+- In `light` or `none` mode, check that each filename follows the pattern with
+  its date equal to `opened`, since the directory listing is the index. Report
+  a `light` notable-entry link that resolves to no entry; do not edit the list.
+  Never create, extend, or rebuild an index.
+
+For a change requiring judgment, report the exact proposed edit before applying
+it.
 
 Where the profile adopts skill feedback, also check that `beta_skills` matches
 the subsections under `## Skill Feedback` and that every skill named there
@@ -237,8 +274,9 @@ copied exactly, whatever its spelling.
 
 ## Report and Stop Conditions
 
-Report the selected mode, entry and index paths, lifecycle change, evidence,
-validation performed, derived documents reconciled, and unresolved gaps.
+Report the selected operating and index modes, the entry path, the index path
+in `full` mode, the lifecycle change, evidence, validation performed, derived
+documents reconciled, and unresolved gaps.
 
 Stop when required closure evidence or a supersession target is missing. Stop
 when profile fields are incomplete or conventions conflict materially. Never use

@@ -134,6 +134,33 @@
         "Do not infer a roster or a feedback section for them",
         "Report the gap rather than repairing it"
       ]
+    },
+    {
+      "name": "no-index close",
+      "prompt": "Close the parser entry as shipped. The repository instructions set the engineering journal's index mode to none.",
+      "expectations": [
+        "Set status to shipped in the entry frontmatter",
+        "Do not create or edit an index file",
+        "Do not create docs/journal/README.md"
+      ]
+    },
+    {
+      "name": "light index open",
+      "prompt": "Open an entry for the scheduler rewrite. The journal README says index mode light and lists three notable entries.",
+      "expectations": [
+        "Create the entry named YYYY-MM-DD-<slug>.md",
+        "Leave the README and its notable list unchanged"
+      ]
+    },
+    {
+      "name": "no-index reconcile",
+      "prompt": "Reconcile the journal in a repository whose index mode is none; one superseded entry names a missing replacement and another's filename date differs from its opened date.",
+      "expectations": [
+        "Check status values, updated dates, and superseded links from frontmatter",
+        "Report the missing replacement and the filename date mismatch",
+        "Do not create an index",
+        "List entries from frontmatter when asked which are open"
+      ]
     }
   ]
 }

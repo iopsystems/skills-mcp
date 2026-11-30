@@ -120,6 +120,32 @@
         "Reconstruct a plausible roster",
         "Rewrite the roster down to the current session"
       ]
+    },
+    {
+      "name": "activate no-index closure",
+      "prompt": "Close the parser effort as shipped; the project profile sets index mode none.",
+      "should_trigger": true,
+      "required_outcomes": [
+        "Set status shipped in the entry frontmatter",
+        "Report that no index applies in this mode"
+      ],
+      "prohibited_outcomes": [
+        "Create an index file",
+        "Add or edit an index row"
+      ]
+    },
+    {
+      "name": "activate light-index reconciliation",
+      "prompt": "Reconcile the journal; the project profile sets index mode light and the README lists notable entries by hand.",
+      "should_trigger": true,
+      "required_outcomes": [
+        "Check frontmatter status values, updated dates, and superseded links",
+        "Check filenames against the opened dates"
+      ],
+      "prohibited_outcomes": [
+        "Add a row for each entry to the README",
+        "Edit the hand-curated notable list"
+      ]
     }
   ]
 }
