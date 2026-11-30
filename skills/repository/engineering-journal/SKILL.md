@@ -20,11 +20,47 @@ Before writing, inspect repository instructions and search for `docs/journal/`,
 and existing entry frontmatter. Preserve established paths, headings, extra
 metadata, and derived-document conventions.
 
-If no convention exists, use `docs/journal/YYYY-MM-DD-short-slug.md` and
-`docs/journal/README.md`. Bootstrap both from the templates below. Do not create
-a project-wide backlog unless the user requests one.
+If no convention exists, use `docs/journal/YYYY-MM-DD-short-slug.md` and, in
+`full` index mode, `docs/journal/README.md`; bootstrap both from the templates
+below. In `light` mode, bootstrap the README from the light template; in `none`
+mode, create only the entry. Do not create a project-wide backlog unless the
+user requests one.
 
 Search the journal and Git history for prior work before opening a new entry.
+
+## Choose the Index Mode
+
+The index mode says whether a file besides the entries records the journal:
+
+- `full` (the default) — `docs/journal/README.md` holds a table with one row
+  per entry, and every operation keeps it current.
+- `light` — the README states the convention and may list a few notable
+  entries by hand. Opening, updating, or closing an effort never edits it.
+- `none` — no index file. The directory, with entries named
+  `YYYY-MM-DD-<slug>.md`, is the chronological index, and entry frontmatter is
+  the only record of status.
+
+Read the mode from the repository's agent instructions or the journal README,
+for example `Engineering journal index mode: none`. With no statement, the mode
+is `full`. Never create an index in `none` mode, and never add a row to a
+`light` README.
+
+Choose `none` or `light` when several efforts are usually open at once on
+different branches: each one's pull request edits the shared index, so every
+merge forces the others to rebase. Choose `full` when efforts run one at a
+time, where the table is cheap and shows every status at a glance. Moving an
+existing journal to `light` or `none` replaces the table with the convention in
+one change and leaves the entries alone.
+
+Without an index, list entries from their frontmatter:
+
+```sh
+grep -m1 -H '^status:' docs/journal/[0-9]*.md | sort            # oldest first
+grep -m1 -H '^status:' docs/journal/[0-9]*.md | grep ': open$'  # open only
+```
+
+A project may provide its own listing command; use it when the repository
+instructions name one.
 
 ## Choose the Lifecycle
 
@@ -166,9 +202,10 @@ an upstream change unless the user separately asks.
 
 ### Open
 
-Create the entry and index row. Capture goal, scope, evidence already known,
-decision criteria where useful, intended approach, and current unresolved items.
-For intent-first work, land this record before implementation.
+Create the entry and, in `full` mode, its index row. Capture goal, scope,
+evidence already known, decision criteria where useful, intended approach, and
+current unresolved items. For intent-first work, land this record before
+implementation.
 
 ### Update
 
@@ -187,21 +224,27 @@ or blocked work remains open and names its blocker and restart condition.
 - For replacement, set `status: superseded`, add `superseded_by`, verify the
   target exists, and explain the replacement.
 
-Update `updated`, the index, and affected derived documents in the same change.
+Update `updated`, the index in `full` mode, and affected derived documents in
+the same change.
 
 ### Reconcile
 
-Scan journal markdown files except the index. Treat entry frontmatter as source
-of truth and check:
+Scan journal markdown files except the index or README. Treat entry frontmatter
+as source of truth and check:
 
 - `status`, `opened`, and `updated` exist.
 - Status is `open`, `shipped`, `no-go`, or `superseded`.
 - `updated` is not earlier than `opened`.
-- A superseded entry names an existing replacement.
+- A superseded entry names an existing replacement, and `superseded_by`
+  appears on no other entry.
 - A shipped entry carries implementation and verification evidence.
 - A no-go entry carries its mechanism and reopen condition.
-- Index date, title, status, result where the index has that column, and
-  membership match the entries.
+- In `full` mode, index date, title, status, result where the index has that
+  column, and membership match the entries.
+- In `light` or `none` mode, each filename is `YYYY-MM-DD-<slug>.md` with the
+  date equal to `opened`, since the directory listing is the index. In `light`
+  mode, report a notable-entry link that resolves to no entry; do not edit the
+  list.
 - Deferred and reopen items match an existing backlog.
 - `beta_skills` matches the subsections under `## Skill Feedback`, and every
   skill named there also appears in the roster.
@@ -211,9 +254,10 @@ Entries written before the repository adopted the skill-use convention keep
 their shape. Never backfill a roster or a feedback section by inference; a
 survey cannot distinguish reconstructed history from observed history.
 
-Repair mechanical index drift. For changes requiring judgment, report the exact
-proposed edit before applying it. Preserve repository-specific headings and extra
-frontmatter rather than rewriting mechanically.
+In `full` mode, repair mechanical index drift. In `light` or `none` mode, never
+create, extend, or rebuild an index. For changes requiring judgment, report the
+exact proposed edit before applying it. Preserve repository-specific headings
+and extra frontmatter rather than rewriting mechanically.
 
 Selectively reconcile existing backlog, roadmap, assumptions and limitations,
 canonical fact sheets, datasets, and bibliographies only when materially affected.
@@ -231,7 +275,9 @@ advisory handoff only. Do not invoke `frame-problem`. Do not invoke `propose-des
 Do not create or update briefs unless the user separately asks
 to start that workflow.
 
-## Index Template
+## Index Templates
+
+For `full` mode:
 
 ```markdown
 # Engineering Journal
@@ -247,6 +293,20 @@ is authoritative for lifecycle status.
 Result is `—` while the entry is open. For a shipped or no-go entry it holds the
 headline number or the NO-GO mechanism; for shipped work with no measurement, it names
 what landed; for a superseded entry, it names the replacing entry. An existing index keeps its columns.
+
+For `light` mode, where the notable list is optional and changes only by hand:
+
+```markdown
+# Engineering Journal
+
+Index mode: light. One entry per non-trivial effort, named
+`YYYY-MM-DD-short-slug.md`. Entry frontmatter is authoritative for lifecycle
+status; this file lists no status, and efforts do not edit it.
+
+## Notable Entries
+
+- [Effort title](YYYY-MM-DD-short-slug.md) — why it is worth reading first.
+```
 
 ## Prose in an Entry
 

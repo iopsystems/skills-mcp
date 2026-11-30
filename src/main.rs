@@ -1124,6 +1124,18 @@ mod tests {
             "Run it only when the user's request covers that step, and review it first as you would any unreviewed command.",
             "| Status | Result |",
             "result where the index has that column",
+            "With no statement, the mode is `full`.",
+            "Never create an index in `none` mode, and never add a row to a `light` README.",
+            "Opening, updating, or closing an effort never edits it.",
+            "Choose `none` or `light` when several efforts are usually open at once on different branches",
+            "Choose `full` when efforts run one at a time",
+            "grep -m1 -H '^status:' docs/journal/[0-9]*.md",
+            "In `light` mode, bootstrap the README from the light template; in `none` mode, create only the entry.",
+            "Create the entry and, in `full` mode, its index row.",
+            "Update `updated`, the index in `full` mode, and affected derived documents",
+            "`superseded_by` appears on no other entry",
+            "In `light` or `none` mode, each filename is `YYYY-MM-DD-<slug>.md` with the date equal to `opened`",
+            "In `full` mode, repair mechanical index drift. In `light` or `none` mode, never create, extend, or rebuild an index.",
         ] {
             assert!(
                 body.contains(required),
@@ -1141,7 +1153,7 @@ mod tests {
             .as_array()
             .expect("journal evals should contain an evals array");
 
-        assert_eq!(evals.len(), 15);
+        assert_eq!(evals.len(), 18);
         for eval in evals {
             assert!(eval["name"].as_str().is_some());
             assert!(eval["prompt"].as_str().is_some());

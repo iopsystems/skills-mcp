@@ -8,8 +8,13 @@ policy merely because a similarly named file exists.
 
 - Project name: `<name>`
 - Journal path and filename pattern: `<path/pattern>`
-- Index path: `<path>`
-- Index shape and required columns: `<description>`
+- Index mode: `<full, light, or none>`; `full` when nothing is recorded. Choose
+  `none` or `light` when several efforts are usually open at once on different
+  branches, and `full` when efforts run one at a time.
+- Index path: `<path, or none in none mode>`
+- Index shape and required columns: `<table columns in full mode; convention
+  text and optional notable list in light mode; none>`
+- Entry listing command: `<project command, or the frontmatter grep in SKILL.md>`
 - Repository guidance sources: `<paths>`
 
 ## Entry Schema

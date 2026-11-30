@@ -488,6 +488,14 @@ fn engineering_journal_template_preserves_lifecycle_and_project_adaptation() {
             "advisory",
             "Do not create or update briefs",
             "references/project-profile.md",
+            "With no recorded mode, it is `full`",
+            "Opening, updating, or closing an effort never edits it.",
+            "Never create an index in this mode.",
+            "in `full` index mode, its project-specific index row",
+            "the index in `full` mode",
+            "In `light` or `none` mode, check that each filename follows the pattern",
+            "Never create, extend, or rebuild an index.",
+            "grep -m1 -H '^status:'",
         ],
     );
 
@@ -503,6 +511,8 @@ fn engineering_journal_template_preserves_lifecycle_and_project_adaptation() {
             "validation commands",
             "operating-mode preference",
             "reconciliation boundaries",
+            "index mode",
+            "entry listing command",
         ],
     );
 }
