@@ -2,6 +2,7 @@
 status: shipped
 opened: 2026-11-29
 updated: 2026-11-29
+prs: [99]
 ---
 
 # Journal index modes for many concurrent efforts
