@@ -118,7 +118,7 @@ The same stream registry runs on the vessel and in the simulator, but only
 vessel sensors label their own records. The proposed registry flag describes
 the vessel, with a simulator override.
 
-`packages/agrippa-config/src/streams.rs:290`
+`packages/stream-config/src/streams.rs:290`
 
 The override keeps this change small but needs another special case for a
 third deployment with different behavior. Should the registry represent
