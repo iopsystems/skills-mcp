@@ -1,5 +1,5 @@
 ---
-status: open
+status: shipped
 opened: 2026-11-29
 updated: 2026-11-29
 ---
@@ -107,10 +107,19 @@ pipes through `sort`; the evaluation was not rerun on that text.
 
 ## Outcome
 
-Open until review and merge. `cargo fmt --all -- --check`,
+Shipped. The index modes landed in commit `f009a51` on branch
+`journal-index-modes`, which merges this entry with the change. A repository
+can now set `light` or `none`, and the skill's Open, Close, and Reconcile steps
+then edit no index; with no stated mode, the behavior is unchanged.
+
+Verification: `cargo fmt --all -- --check`,
 `cargo clippy --all-targets --locked -- -D warnings`, `cargo test --locked`,
 `scripts/render-diagrams.sh --check`, `scripts/mcp-smoke.sh`, and
-`scripts/review-bridge-test.sh` pass on the working tree.
+`scripts/review-bridge-test.sh` pass at `f009a51`. An independent review
+converged on that commit in its first round. The
+behavioral evidence is the one-run-per-arm evaluation above: the revised text
+removed the override both baseline arms needed, and it is not shown to change
+which files an agent writes.
 
 ## Deferred or Reopen Items
 
@@ -120,6 +129,7 @@ Open until review and merge. `cargo fmt --all -- --check`,
 
 ## Appendix: Skills Invoked
 
+- `engineering-journal` — this entry, and the skill text under change.
 - `superpowers:writing-skills` — baseline and revised runs before committing
   the skill text.
 - `technical-prose` — word pass over the new skill text and this entry.
