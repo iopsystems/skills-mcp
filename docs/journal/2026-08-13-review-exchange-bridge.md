@@ -41,13 +41,13 @@ gave Claude a way to read it. Nothing let an author write back, so a finding the
 author disagreed with had nowhere to live: it was either silently accepted or
 silently dropped, and the next review round raised it again.
 
-It had drifted. `customer-core` alone carried two timestamp formats —
+It had drifted. `<CUSTOMER_REPO>` alone carried two timestamp formats —
 `20260813-125352.md` and `2026-08-13T0029-0700.md` — and its newer rounds
 carried a `Reviewed:` header line that this repository's rounds lacked. Neither
 difference was decided by anyone.
 
 It was not installed uniformly. At the start of this effort `skills-mcp` and
-`customer-core` had the alias and the store; `pelikan` had neither.
+`<CUSTOMER_REPO>` had the alias and the store; `pelikan` had neither.
 
 There was also no durable place for an agent to learn the protocol. No
 repository carries an `AGENTS.md`, and the README documenting the format sits
@@ -65,7 +65,7 @@ implementation.
 
 **Threaded rounds rather than symmetric outboxes.** One thread per branch, each
 round its own file. A reviewer round posts findings; an author round answers
-them; the reviewer re-checks. The existing `customer-core` reviews already opened
+them; the reviewer re-checks. The existing `<CUSTOMER_REPO>` reviews already opened
 with "the two prior findings are resolved", which is a thread maintained by
 hand; this makes that continuity structural. The rejected alternative — one
 outbox per agent — is simpler but cannot link a reply to the finding it answers,
@@ -147,7 +147,7 @@ depend on the runner's git identity.
 Released as v0.4.0 in pull request 31, merged 2026-08-14T01:49:23Z as
 `42647142`, tagged and published 2026-08-14T01:54:10Z with eight assets.
 
-Rolled out to all three target repositories: `skills-mcp` and `customer-core` as
+Rolled out to all three target repositories: `skills-mcp` and `<CUSTOMER_REPO>` as
 upgrades, each reporting its preserved legacy reviews (three and four files),
 and `pelikan` as the fresh case, which had nothing before. `~/.cargo/bin/skills-mcp`
 was rebuilt from v0.1.0 to current, and a handshake against that binary confirms
