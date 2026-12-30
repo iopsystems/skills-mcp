@@ -207,8 +207,9 @@ or tools. The skill text was what the built server returned. Rounds 1 to 4 are 1
 worker runs, 6 critics, 5 routing runs and a coverage audit each. Rounds 5 and 6
 followed the trial below and add S7, with 3 worker runs and a critic. The text was
 revised after every round but the last, and the protocol then requires every
-scenario that uses the revised file to run again. The base changed each time, so
-all of them did.
+scenario that uses the revised file to run again. The base changed each time up to
+round 6, so all of them did. Round 7 changed only the TypeScript overlay, so it is
+S5, with 2 worker runs and a critic, and the two TypeScript routing cases.
 
 Outcomes passed in full, by round. Every other grade was partial, except one fail:
 S3 without a skill, on the initialization order, in round 6.
@@ -219,7 +220,7 @@ S3 without a skill, on the initialization order, in round 6.
 | S2 small fix (3) | 3 every round | | 3 every round |
 | S3 closure (4) | 3, 3, 1, 2, 3, 1 | | 4 every round |
 | S4 Rust (6) | 6, 5, 5, 6, 6, 5 | 5, 5, 6, 6, 6, 6 | 5, 5, 6, 6, 6, 6 |
-| S5 TypeScript (7) | 7, 7, 7, 6, 7, 7 | | 7 every round |
+| S5 TypeScript (7) | 7, 7, 7, 6, 7, 7, 7 | | 7 every round |
 | S6 cross-target check (4), three runs a round | | 12 of 12 each round | 12 of 12 each round |
 | S7 checks that read source (5), rounds 5 and 6 | 5, 5 | | 5, 5 |
 
@@ -242,7 +243,7 @@ S7 also ran with the base as it was before the trial: 5, 5.
   answers would miss the check that a test can still fail was wrong. The scenario
   guards the rule. It does not show that the rule was needed, which rests on the
   trial.
-- **Routing passed 5 of 5 in rounds 2 to 6.** Agents read the right overlay file
+- **Routing passed 5 of 5 in rounds 2 to 6, and 2 of 2 in round 7.** Agents read the right overlay file
   through the plugin, and asked the server for the right language on the first
   call. The Go case called the base without a language. In round 1 the two plugin
   cases passed and the three MCP cases did not run, because the harness passed a
@@ -266,20 +267,24 @@ What each round changed:
   did. The survey section had grown and did not ask for the cause, so the base now
   does. The S7 answers without the new text fixed the two tests before the move,
   which the new text had not allowed. It now does.
+- Round 6: review found that the TypeScript overlay said an assignment to an imported
+  variable always throws. Compiled to CommonJS, it does not. The overlay now limits
+  the claim to native ES modules.
 
 The prediction that the audit would report only the listed drops was wrong in every
 round. The round 6 audit still lists wording differences. Those that change a rule
 are under "Dropped or narrowed on purpose". It also lists overlay sentences that
 repeat a base principle to attach a Rust mechanism, and those stay.
 
-The final evaluated text is commit `39ab8e7`. The results of
+The final evaluated text is commit `6bc4156`; its base and Rust overlay are those of
+`39ab8e7`. The results of
 [rounds 1 to 4](../evals/results/source-layout-overlays-v1/) and
-[rounds 5 and 6](../evals/results/source-layout-overlays-v2/) hold every response, grade,
+[rounds 5 to 7](../evals/results/source-layout-overlays-v2/) hold every response, grade,
 label mapping, routing transcript and audit, the runs that failed, and one pilot
 run of the harness that is not counted.
 
-Limits: one run per arm and round, except S6. The new arm's six rounds used six
-versions of the text. The requests state facts that an agent would otherwise have
+Limits: one run per arm and round, except S6. The new arm's seven rounds used
+seven versions of the text. The requests state facts that an agent would otherwise have
 to find, so the evaluation does not test the survey and inspection steps. The trial
 below is the only run on a real repository.
 The critics are the same model as the workers.
