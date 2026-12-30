@@ -12,7 +12,7 @@
 //! Homebrew bottle. `install.sh` and the `iopsystems/homebrew-iop` formula both
 //! install this binary; see the README for the available install paths.
 
-use std::{path::PathBuf, sync::Arc};
+use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
 use anyhow::{bail, Context, Result};
 use include_dir::{include_dir, Dir, File};
@@ -48,11 +48,25 @@ struct LoadedSkill {
     name: String,
     description: String,
     body: String,
+    /// Language overlays by language name, from the skill's `languages/`
+    /// directory. Empty for a skill without that directory.
+    overlays: BTreeMap<String, String>,
 }
 
+/// Skills that were renamed, with what to call instead. A call to an old name
+/// gets the hint; the old name is not listed.
+const RENAMED_SKILLS: &[(&str, &str)] = &[(
+    "rust-source-layout",
+    "rust-source-layout is now source-layout; call source-layout with language \"rust\"",
+)];
+
 fn load_skills() -> Result<Vec<LoadedSkill>> {
+    load_skills_from(&SKILLS)
+}
+
+fn load_skills_from(root: &Dir<'_>) -> Result<Vec<LoadedSkill>> {
     let mut out = Vec::new();
-    for skill_file in collect_skill_files(&SKILLS)? {
+    for (skill_dir, skill_file) in collect_skill_files(root)? {
         let raw = skill_file
             .contents_utf8()
             .with_context(|| format!("SKILL.md is not UTF-8: {}", skill_file.path().display()))?;
@@ -68,15 +82,137 @@ fn load_skills() -> Result<Vec<LoadedSkill>> {
                 skill_file.path().display()
             )
         })?;
+        let body = body.trim_start_matches('\n').to_owned();
+        let overlays = load_overlays(skill_dir, &body)?;
         out.push(LoadedSkill {
             name: meta.name,
             description: meta.description,
-            body: body.trim_start_matches('\n').to_owned(),
+            body,
+            overlays,
         });
     }
     out.sort_by(|a, b| a.name.cmp(&b.name));
     validate_skill_names(&out)?;
     Ok(out)
+}
+
+/// Reads `languages/<language>.md` beside a `SKILL.md`. A malformed overlay is an
+/// error: skipping it would serve the base alone with nothing to show for it.
+///
+/// The base must name each overlay file. A reader with the skill directory finds
+/// overlays only through the base, and so does an MCP client that called without
+/// a language.
+fn load_overlays(skill_dir: &Dir<'_>, base: &str) -> Result<BTreeMap<String, String>> {
+    let mut overlays = BTreeMap::new();
+    let Some(languages) = skill_dir
+        .dirs()
+        .find(|dir| dir.path().file_name().is_some_and(|n| n == "languages"))
+    else {
+        return Ok(overlays);
+    };
+    if let Some(nested) = languages.dirs().next() {
+        bail!(
+            "{} is a directory; an overlay is one file",
+            nested.path().display()
+        );
+    }
+    for file in languages.files() {
+        let path = file.path().display();
+        let language = file
+            .path()
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_suffix(".md"))
+            .filter(|name| is_overlay_name(name))
+            .with_context(|| format!("{path} is not named [a-z0-9-]+.md"))?;
+        let text = file
+            .contents_utf8()
+            .with_context(|| format!("{path} is not UTF-8"))?;
+        if text.trim().is_empty() {
+            bail!("{path} is empty");
+        }
+        if text.starts_with("---") {
+            bail!("{path} has frontmatter; only SKILL.md declares a skill");
+        }
+        if !base.contains(&format!("languages/{language}.md")) {
+            bail!("the base does not name languages/{language}.md");
+        }
+        overlays.insert(language.to_owned(), text.to_owned());
+    }
+    if overlays.is_empty() {
+        bail!("{} holds no overlays", languages.path().display());
+    }
+    for (at, prefix) in base.match_indices("languages/") {
+        let rest = &base[at + prefix.len()..];
+        if let Some((name, _)) = rest.split_once(".md") {
+            if is_overlay_name(name) && !overlays.contains_key(name) {
+                bail!("the base names languages/{name}.md, which does not exist");
+            }
+        }
+    }
+    Ok(overlays)
+}
+
+fn is_overlay_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+impl LoadedSkill {
+    fn languages(&self) -> String {
+        let names: Vec<&str> = self.overlays.keys().map(String::as_str).collect();
+        names.join(", ")
+    }
+
+    fn input_schema(&self) -> Arc<serde_json::Map<String, Value>> {
+        if self.overlays.is_empty() {
+            return empty_schema();
+        }
+        // No `enum`: a client that enforces one would reject an unknown language
+        // before `render` could say to call without it.
+        let description = format!(
+            "Optional. Adds one language's rules to the skill: {}. Omit it for any other language.",
+            self.languages()
+        );
+        obj_schema(json!({
+            "type": "object",
+            "properties": {"language": {"type": "string", "description": description}},
+            "additionalProperties": false
+        }))
+    }
+
+    /// The skill's text: the base, followed by the overlay when `arguments` name
+    /// a language. A skill without overlays ignores its arguments.
+    fn render(&self, arguments: Option<&serde_json::Map<String, Value>>) -> Result<String, String> {
+        let base = || self.body.clone();
+        let Some(arguments) = arguments.filter(|_| !self.overlays.is_empty()) else {
+            return Ok(base());
+        };
+        let (name, languages) = (&self.name, self.languages());
+        if let Some(key) = arguments.keys().find(|key| *key != "language") {
+            return Err(format!(
+                "unexpected argument {key:?} for {name}; it takes only language, one of: {languages}"
+            ));
+        }
+        let language = match arguments.get("language") {
+            None | Some(Value::Null) => return Ok(base()),
+            Some(Value::String(language)) => language,
+            Some(_) => {
+                return Err(format!(
+                    "invalid argument for {name}: language must be a string, one of: {languages}"
+                ))
+            }
+        };
+        match self.overlays.get(&language.to_ascii_lowercase()) {
+            Some(overlay) => Ok(format!("{}\n\n{overlay}", self.body.trim_end())),
+            None => Err(format!(
+                "unknown language {language:?} for {name}; it has overlays for: {languages}. \
+                 Call it without language for the rules that hold in any language."
+            )),
+        }
+    }
 }
 
 fn validate_skill_names(skills: &[LoadedSkill]) -> Result<()> {
@@ -92,6 +228,11 @@ fn validate_skill_names(skills: &[LoadedSkill]) -> Result<()> {
                 "active skill name {:?} collides with another exposed tool",
                 skill.name
             );
+        }
+    }
+    for (old_name, _) in RENAMED_SKILLS {
+        if !names.insert((*old_name).to_owned()) {
+            bail!("renamed skill {old_name:?} collides with an exposed tool");
         }
     }
     let templates = templates::TemplateRegistry::from_dir(&TEMPLATES)
@@ -117,7 +258,8 @@ fn find_skill_md<'a>(dir: &'a Dir<'a>) -> Option<&'a File<'a>> {
     })
 }
 
-/// Walks the embedded skill tree and returns every `SKILL.md` in it.
+/// Walks the embedded skill tree and returns every `SKILL.md` in it, with its
+/// directory.
 ///
 /// Skills are grouped into cluster directories — `repository/`, `vault/`,
 /// `catalog/` — so a skill sits one or two levels down rather than always at
@@ -128,11 +270,11 @@ fn find_skill_md<'a>(dir: &'a Dir<'a>) -> Option<&'a File<'a>> {
 /// a misfiled skill disappears from the tool list while the server still
 /// starts and every test still passes, which is the failure this walk exists
 /// to prevent.
-fn collect_skill_files<'a>(root: &'a Dir<'a>) -> Result<Vec<&'a File<'a>>> {
+fn collect_skill_files<'a>(root: &'a Dir<'a>) -> Result<Vec<(&'a Dir<'a>, &'a File<'a>)>> {
     let mut out = Vec::new();
     for dir in root.dirs() {
         if let Some(skill_file) = find_skill_md(dir) {
-            out.push(skill_file);
+            out.push((dir, skill_file));
             continue;
         }
         let nested = collect_skill_files(dir)?;
@@ -326,11 +468,10 @@ impl SkillsServer {
     }
 
     fn listed_tools(&self) -> Vec<Tool> {
-        let empty = empty_schema();
         let mut tools: Vec<Tool> = self
             .skills
             .iter()
-            .map(|s| Tool::new(s.name.clone(), s.description.clone(), empty.clone()))
+            .map(|s| Tool::new(s.name.clone(), s.description.clone(), s.input_schema()))
             .collect();
         tools.extend(programmatic_tools());
         tools.sort_by(|a, b| a.name.cmp(&b.name));
@@ -430,12 +571,19 @@ impl SkillsServer {
             "vault_check_transition" => self.handle_vault_check_transition(arguments).await,
             "vault_reflect" => self.handle_vault_reflect(arguments).await,
             name => match self.find_skill(name) {
-                Some(skill) => Ok(CallToolResult::success(vec![ContentBlock::text(
-                    skill.body.clone(),
-                )])),
-                None => Ok(CallToolResult::error(vec![ContentBlock::text(format!(
-                    "unknown tool: {name}"
-                ))])),
+                Some(skill) => Ok(match skill.render(arguments.as_ref()) {
+                    Ok(text) => CallToolResult::success(vec![ContentBlock::text(text)]),
+                    Err(message) => tool_err(message),
+                }),
+                None => Ok(tool_err(
+                    RENAMED_SKILLS
+                        .iter()
+                        .find(|(old_name, _)| *old_name == name)
+                        .map_or_else(
+                            || format!("unknown tool: {name}"),
+                            |(_, hint)| (*hint).to_owned(),
+                        ),
+                )),
             },
         }
     }
@@ -713,6 +861,7 @@ async fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use include_dir::DirEntry;
 
     static TEST_TEMPLATES: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/templates");
 
@@ -766,11 +915,13 @@ mod tests {
                 name: "example".to_owned(),
                 description: "first".to_owned(),
                 body: "first".to_owned(),
+                overlays: BTreeMap::new(),
             },
             LoadedSkill {
                 name: "example".to_owned(),
                 description: "second".to_owned(),
                 body: "second".to_owned(),
+                overlays: BTreeMap::new(),
             },
         ];
         assert!(validate_skill_names(&duplicate).is_err());
@@ -779,6 +930,7 @@ mod tests {
             name: "skill_catalog".to_owned(),
             description: "collision".to_owned(),
             body: "collision".to_owned(),
+            overlays: BTreeMap::new(),
         }];
         assert!(validate_skill_names(&collision).is_err());
 
@@ -786,8 +938,94 @@ mod tests {
             name: "document-feature-skill".to_owned(),
             description: "collision".to_owned(),
             body: "collision".to_owned(),
+            overlays: BTreeMap::new(),
         }];
         assert!(validate_skill_names(&template_collision).is_err());
+    }
+
+    const BASE: &str = "---\nname: a\ndescription: x\n---\n\nBase. See `languages/rust.md`.\n";
+
+    /// A tree with one skill, `a`, whose `languages/` holds `overlays`.
+    fn skill_with_overlays(
+        base: &'static str,
+        overlays: &[(&'static str, &'static [u8])],
+    ) -> Dir<'static> {
+        let overlays: Vec<DirEntry> = overlays
+            .iter()
+            .map(|(path, contents)| DirEntry::File(File::new(path, contents)))
+            .collect();
+        let skill = vec![
+            DirEntry::File(File::new("a/SKILL.md", base.as_bytes())),
+            DirEntry::Dir(Dir::new("a/languages", overlays.leak())),
+        ];
+        Dir::new("", vec![DirEntry::Dir(Dir::new("a", skill.leak()))].leak())
+    }
+
+    #[test]
+    fn overlays_load_by_file_name() {
+        let tree = skill_with_overlays(BASE, &[("a/languages/rust.md", b"# Rust\n")]);
+        let skills = load_skills_from(&tree).unwrap();
+        assert_eq!(skills.len(), 1);
+        assert_eq!(
+            skills[0].overlays,
+            BTreeMap::from([("rust".to_owned(), "# Rust\n".to_owned())])
+        );
+    }
+
+    #[test]
+    fn malformed_overlays_fail_to_load() {
+        const RUST: (&str, &[u8]) = ("a/languages/rust.md", b"# Rust\n");
+        let no_mention = "---\nname: a\ndescription: x\n---\n\nBase.\n";
+        let missing_file = "---\nname: a\ndescription: x\n---\n\n\
+                            See `languages/rust.md` and `languages/go.md`.\n";
+        type Case = (
+            &'static str,
+            &'static [(&'static str, &'static [u8])],
+            &'static str,
+        );
+        let cases: [Case; 8] = [
+            (BASE, &[], "holds no overlays"),
+            (BASE, &[RUST, ("a/languages/Go.md", b"x")], "Go.md"),
+            (BASE, &[RUST, ("a/languages/go.txt", b"x")], "go.txt"),
+            (BASE, &[("a/languages/rust.md", b" \n")], "is empty"),
+            (BASE, &[("a/languages/rust.md", b"\xff")], "not UTF-8"),
+            (
+                BASE,
+                &[("a/languages/rust.md", b"---\nname: b\n---\n")],
+                "frontmatter",
+            ),
+            (no_mention, &[RUST], "does not name languages/rust.md"),
+            (missing_file, &[RUST], "names languages/go.md"),
+        ];
+        for (base, overlays, expected) in cases {
+            let error = load_skills_from(&skill_with_overlays(base, overlays))
+                .err()
+                .unwrap_or_else(|| panic!("accepted; expected {expected:?}"));
+            let error = format!("{error:#}");
+            assert!(error.contains(expected), "{expected:?} not in {error:?}");
+        }
+    }
+
+    #[test]
+    fn a_directory_inside_languages_fails_to_load() {
+        let nested = vec![DirEntry::Dir(Dir::new("a/languages/rust", &[]))];
+        let skill = vec![
+            DirEntry::File(File::new("a/SKILL.md", BASE.as_bytes())),
+            DirEntry::Dir(Dir::new("a/languages", nested.leak())),
+        ];
+        let tree = Dir::new("", vec![DirEntry::Dir(Dir::new("a", skill.leak()))].leak());
+        assert!(load_skills_from(&tree).is_err());
+    }
+
+    #[test]
+    fn a_renamed_skill_cannot_reuse_a_live_name() {
+        let skills = [LoadedSkill {
+            name: RENAMED_SKILLS[0].0.to_owned(),
+            description: "x".to_owned(),
+            body: "x".to_owned(),
+            overlays: BTreeMap::new(),
+        }];
+        assert!(validate_skill_names(&skills).is_err());
     }
 
     #[test]
@@ -1278,6 +1516,25 @@ mod tests {
             .expect("format-layout-diagram evals should contain an evals array");
 
         assert_eq!(evals.len(), 28);
+        for eval in evals {
+            assert!(eval["name"].as_str().is_some());
+            assert!(eval["prompt"].as_str().is_some());
+            assert!(eval["expectations"]
+                .as_array()
+                .is_some_and(|v| !v.is_empty()));
+        }
+    }
+
+    #[test]
+    fn source_layout_evals_cover_key_scenarios() {
+        let raw = include_str!("../skills/repository/source-layout/evals/trigger-evals.json");
+        let value: serde_json::Value =
+            serde_json::from_str(raw).expect("source-layout evals should be valid JSON");
+        let evals = value["evals"]
+            .as_array()
+            .expect("source-layout evals should contain an evals array");
+
+        assert_eq!(evals.len(), 18);
         for eval in evals {
             assert!(eval["name"].as_str().is_some());
             assert!(eval["prompt"].as_str().is_some());

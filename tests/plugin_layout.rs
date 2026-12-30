@@ -4,14 +4,11 @@
 //! `brayniac/custom-skills` makes, because Claude Code loads a malformed skill
 //! without an error.
 
+mod support;
+
 use std::collections::BTreeSet;
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::mpsc;
-use std::thread;
-use std::time::Duration;
 
 const PLUGIN_SKILLS: &str = "plugins/iop/skills";
 const SOURCE_CLUSTER: &str = "skills/repository";
@@ -86,55 +83,11 @@ fn marketplace_lists_the_plugin_without_a_pinned_version() {
 /// does not have. Asked of the built binary, so it covers every way a tool can
 /// be registered.
 fn server_tool_names() -> Vec<String> {
-    let mut server = Command::new(env!("CARGO_BIN_EXE_skills-mcp"))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
-    let mut stdin = server.stdin.take().unwrap();
-    for request in [
-        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"plugin-layout","version":"0"}}}"#,
-        r#"{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}"#,
-        r#"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#,
-    ] {
-        writeln!(stdin, "{request}").unwrap();
-    }
-    // Read on a thread so a server that never answers fails the test instead of
-    // hanging it.
-    let stdout = server.stdout.take().unwrap();
-    let (sender, receiver) = mpsc::channel();
-    thread::spawn(move || {
-        let listing = BufReader::new(stdout)
-            .lines()
-            .map_while(Result::ok)
-            .filter_map(|line| serde_json::from_str::<serde_json::Value>(&line).ok())
-            .find(|message| message["id"] == 2);
-        let _ = sender.send(listing);
-    });
-    let listing = receiver.recv_timeout(Duration::from_secs(30));
-    server.kill().unwrap();
-    server.wait().unwrap();
-    let listing = listing
-        .expect("no tools/list response within 30 seconds")
-        .expect("server closed stdout before answering tools/list");
-
-    assert!(
-        listing.get("error").is_none(),
-        "tools/list failed: {listing}"
-    );
-    let result = &listing["result"];
-    assert!(
-        result.get("nextCursor").is_none(),
-        "tools/list is paginated"
-    );
     let skills: BTreeSet<String> = ["skills/repository", "skills/vault", "skills/catalog"]
         .into_iter()
         .flat_map(skill_names)
         .collect();
-    let names: Vec<String> = result["tools"]
-        .as_array()
-        .unwrap()
+    let names: Vec<String> = support::listed_tools()
         .iter()
         .map(|tool| tool["name"].as_str().unwrap().to_owned())
         .filter(|name| !skills.contains(name))

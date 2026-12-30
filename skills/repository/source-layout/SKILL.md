@@ -1,0 +1,171 @@
+---
+name: source-layout
+description: >-
+  Organize source code, in any language, so that a change touches few files and
+  each file has one subject. Has added rules for Rust and TypeScript. Use when
+  adding substantial code to a file that is already large or mixed, when
+  reviewing such a change, when asked to split a big file or a giant function
+  without breaking its callers, or when asked where the code of a repository
+  needs reorganizing. Do not start a cleanup during a small unrelated edit,
+  split by line count alone, or cut up generated code.
+---
+
+# Source layout
+
+A reader should find the code for a behavior, understand it, and review its
+tests without wading through unrelated work. Two people changing different
+behaviors should rarely edit the same file. Choose boundaries by what the code
+is responsible for. Use size only to notice where to look.
+
+## Add the language's rules
+
+This text holds in any language. An overlay adds what one language needs:
+
+- Rust: `languages/rust.md`
+- TypeScript, and JavaScript without the type rules: `languages/typescript.md`
+
+Before you split or move code in one of these languages, read its overlay: the
+file beside this one, or, if this text came from the `source-layout` MCP tool,
+the result of calling that tool again with `language` set to `rust` or
+`typescript`. That result repeats this text and then gives the overlay. If the
+overlay already follows this text, you have it.
+
+For a change in several languages, use this text once and each overlay the
+change needs. For any other language, use this text alone and answer the
+questions in "What the language decides" yourself.
+
+## While writing or reviewing a change
+
+1. Read the repository's instructions and the neighboring files. An explicit
+   project rule wins over this skill.
+2. Put new code where its subject lives before appending it to a file that is
+   already mixed. If no such place exists, a new file named for the subject is
+   better than one more section in the big one.
+3. Keep a small fix small. Record a larger layout problem separately.
+4. In a review, name the concrete cost and propose a boundary: what a reader
+   could not find, which unrelated changes collide, which tests must run for
+   nothing. A line count is not a finding.
+
+## When asked what needs reorganizing: measure first
+
+Parse the code with the language's own parser where one is at hand. Text
+matching miscounts functions. Collect, for each file:
+
+- lines, with declarative tables, generated code, and tests counted apart;
+- the number of functions, and their typical, 90th-percentile, and largest size;
+- how often it changed: its share of the recent merged changes to the source;
+- which files change together, and how many files import it.
+
+Then read the numbers together:
+
+| What you see | What it usually means |
+| --- | --- |
+| Large and changed often | Look here first: it slows reviews, collides, and widens every test run |
+| Large and seldom changed | Leave it, unless readers get lost in it |
+| Many small functions in a large file | Several subjects: move whole groups, little rewriting |
+| One function holds much of the file | A dispatcher, a setup routine, or a closure over shared state: see below |
+| Two files that always change together | One subject split in two, or a contract to make explicit |
+| Few functions, many lines | Often a table or schema, and may be fine as it is |
+
+About 500 lines of handwritten production code, or a function over 100, is a
+reason to look, not a limit. A short file can mix subjects, and a long table can
+be clear.
+
+Report the files in the order you would take them, with the reason, and name the
+large ones you would leave alone.
+
+## Choose the boundary
+
+Before choosing, read the whole file, its parts, its callers, and its tests. List
+what it holds: public interface, schema, tables, policy, I/O, algorithms, test
+data. Note which items share an invariant.
+
+- **By subject:** what the code knows or decides, such as parsing a config,
+  retry policy, or one command group. Not by kind (`helpers`, `types`,
+  `constants`, `utils`) when that gathers leftovers from many subjects.
+- **Along how it changes:** code that changes for the same reason stays
+  together. The history shows this better than names do.
+- **Decisions apart from effects:** put pure rules where tests can call them
+  without files, processes, or a network.
+- **Tables stay declarative:** move schema definitions, environment discovery,
+  validation, and policy out of a registry or configuration table. A small
+  lookup that serves only the table can stay beside it.
+- **One direction:** shared definitions sit below their users. If a new file
+  needs most of the old one's internals, the parts form a cycle, or it takes a
+  long explanation to say where things live, the boundary is wrong.
+- **An entry point that reads as a table of contents:** what it offers and how
+  the parts connect, with the work in named files behind it.
+- **Keep an invariant whole:** a protocol, a lock order, a state machine, or a
+  transaction stays in one place if splitting would hide what makes it correct.
+  Move its independent adapters and test data out first.
+- **Tests follow the code:** a file's tests should be findable from its name,
+  and runnable without the rest of the suite. Bulky test data stays out of
+  production files.
+
+Avoid one file per type or function, numbered parts, and files that exist only
+to meet a size.
+
+Do not hand-edit generated or vendored files. Find what produces them, and
+change that only when it is useful and you are authorized to.
+
+### Giant functions
+
+- **Dispatcher** (one branch per command, route, or message): a table from name
+  to handler, and handlers grouped by subject. Keep shared steps, such as access
+  checks and argument errors, in the one place all of them pass.
+- **Setup routine:** named steps in order, each returning what the next needs.
+- **Closure over shared state:** name the state as an explicit object first,
+  then move the functions that use it. Moving them first passes a dozen
+  arguments around.
+- **Long, straight algorithm:** leave it whole if its steps are only meaningful
+  together.
+
+## What the language decides
+
+Answer these before moving code. An overlay answers each one under a heading of
+the same name. Without an overlay, take the answer from the language's
+documentation, the build configuration, and what the repository already does.
+
+| Point | Question |
+| --- | --- |
+| **Entry point** | Which file do callers import, and how does it name its parts? |
+| **Public paths** | How does an old import path keep working after a move? |
+| **Visibility** | How does an item stay usable by its sibling files without becoming public? |
+| **Shared state** | How do functions that shared local variables reach them after a move? |
+| **Tests** | Where do a file's tests go, and how do they reach internals? |
+| **Order and position** | What depends on declaration order, load order, or a file's location? |
+| **Build targets** | Which code does this machine's build skip? |
+| **Checks** | Which commands prove the move, for this code and for its users? |
+
+## Move without changing behavior
+
+1. Check that tests cover what you move. Where an observable contract at risk has
+   none, add that test first, in its own commit. Do not test file names or line
+   counts.
+2. Move code in commits that only move: same names, same text, and only the
+   import and visibility edits the move needs. Put renames, cleanups, and fixes
+   in others, so the reviewer can check a move as a move.
+3. Keep existing import paths working from the old location if others use them.
+   Do not widen what is public only to make a split compile.
+4. Keep values, error behavior, observable declaration order, and the order of
+   initialization and synchronization.
+5. Watch what depends on position: import side effects, relative paths, build and
+   packaging lists, code owners, coverage and test selection rules, and documents
+   that cite a file and line.
+6. Run the repository's checks, and those of any package that uses the code.
+   Passing tests here do not cover those users. If a test already asserts a
+   table's order or a fixture's content, use it to check a moved table.
+7. Read the diff with moved lines marked (`git diff --color-moved`) for changed
+   values, order, or comments, wider visibility, lost attributes or annotations,
+   and duplicate definitions.
+
+**Several files:** plan them together, then take one file per change, each built
+on the last. Such moves collide with other open work on the same file, so begin
+when few changes touch it and merge soon.
+
+## Report
+
+Say what moved and why there, what stayed large and why, which public paths were
+kept, what was checked, and what was not. If a later change can show whether it
+helped, name the measure: files touched by a typical change, conflicts between
+open changes, or tests that a change has to run.

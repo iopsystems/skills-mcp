@@ -8,6 +8,8 @@ use std::{
 fn main() {
     let manifest_dir = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap());
 
+    // `include_dir!` tracks the files it embedded, not files added later.
+    println!("cargo:rerun-if-changed=skills");
     println!("cargo:rerun-if-changed=templates");
     println!("cargo:rerun-if-env-changed=GITHUB_SHA");
     for path in git_watch_paths(&manifest_dir) {

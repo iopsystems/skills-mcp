@@ -239,7 +239,7 @@ skills-mcp
 │
 ├── ACTIVE ─ repository
 │   ├── orientation & record ····· catchup · engineering-journal
-│   ├── source organization ······ rust-source-layout
+│   ├── source organization ······ source-layout
 │   ├── diagrams from code ······· architecture-diagram · dataflow-diagram
 │   │                              format-layout-diagram
 │   ├── prose with a change ······ technical-prose · sweep-comments
@@ -279,10 +279,12 @@ The rest of this section is the same map with a line of purpose on each entry.
 
 **Source organization**
 
-- [`rust-source-layout`](skills/repository/rust-source-layout/SKILL.md) — cohesive
-  Rust modules, manageable source growth, and refactoring that preserves public
-  paths. Draft guidance with a scenario corpus; independent behavioral
-  evaluation remains open.
+- [`source-layout`](skills/repository/source-layout/SKILL.md) — where code
+  belongs, which files to split first, and how to split one without changing
+  behavior, in any language. Overlays add rules for
+  [Rust](skills/repository/source-layout/languages/rust.md) and
+  [TypeScript](skills/repository/source-layout/languages/typescript.md); through
+  MCP, pass the language as an argument. It replaces the rust-source-layout skill.
 
 **Diagrams derived from code, not drawn beside it**
 
@@ -423,6 +425,10 @@ lesson:
 
 - add or improve an invocable workflow at `skills/<cluster>/<name>/SKILL.md`,
   where `<cluster>` is `repository`, `vault`, or `catalog`;
+- add rules for one language to a skill that works in any, as
+  `languages/<language>.md` beside its `SKILL.md`. Name the file in the
+  `SKILL.md`, and do not repeat what that file says. The server then accepts
+  `language` for that skill and returns both files as one text;
 - add or improve an inert reusable base under `templates/<id>/`, update its
   `template.yaml` digests, and register a new template in
   `templates/catalog.yaml` when needed;

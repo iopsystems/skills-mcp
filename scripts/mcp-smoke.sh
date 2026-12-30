@@ -51,15 +51,16 @@ printf '%s\n' \
   '{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}' \
   '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
   '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"skill_catalog","arguments":{}}}' \
-  '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"skill_template_get","arguments":{"template_id":"document-feature-skill"}}}' >&3
+  '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"skill_template_get","arguments":{"template_id":"document-feature-skill"}}}' \
+  '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"source-layout","arguments":{"language":"rust"}}}' >&3
 
 for _ in {1..200}; do
   response_count=$(wc -l <"$RESPONSES" | tr -d ' ')
-  [[ "$response_count" -ge 4 ]] && break
-  kill -0 "$SERVER_PID" 2>/dev/null || fail "server exited before returning four responses"
+  [[ "$response_count" -ge 5 ]] && break
+  kill -0 "$SERVER_PID" 2>/dev/null || fail "server exited before returning five responses"
   sleep 0.05
 done
-[[ $(wc -l <"$RESPONSES" | tr -d ' ') -ge 4 ]] || fail "timed out waiting for MCP responses"
+[[ $(wc -l <"$RESPONSES" | tr -d ' ') -ge 5 ]] || fail "timed out waiting for MCP responses"
 
 exec 3>&-
 for _ in {1..100}; do
@@ -70,7 +71,7 @@ kill -0 "$SERVER_PID" 2>/dev/null && fail "server did not exit after stdin close
 wait "$SERVER_PID" || fail "server exited unsuccessfully"
 SERVER_PID=""
 
-jq -e -s 'map(.id) | index(1) != null and index(2) != null and index(3) != null and index(4) != null' \
+jq -e -s 'map(.id) | index(1) != null and index(2) != null and index(3) != null and index(4) != null and index(5) != null' \
   "$RESPONSES" >/dev/null || fail "missing an expected JSON-RPC response"
 
 jq -e -s '
@@ -99,6 +100,12 @@ jq -e -s '
     and ([.files[].path] | index("SKILL.md") != null)
     and (.aggregate_sha256 | test("^[0-9a-f]{64}$"))
 ' "$RESPONSES" >/dev/null || fail "skill_template_get returned an invalid bundle"
+
+jq -e -s '
+  map(select(.id == 5))[0].result
+  | (.isError != true)
+    and (.content[0].text | contains("# Source layout\n") and contains("# Source layout: Rust overlay\n"))
+' "$RESPONSES" >/dev/null || fail "source-layout did not return its base and Rust overlay"
 
 BUNDLE="$TMP_DIR/bundle.json"
 jq -r -s 'map(select(.id == 4))[0].result.content[0].text' "$RESPONSES" >"$BUNDLE"
