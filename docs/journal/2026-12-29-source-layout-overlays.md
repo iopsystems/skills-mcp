@@ -1,7 +1,9 @@
 ---
-status: open
+status: shipped
 opened: 2026-12-29
 updated: 2026-12-30
+prs: [100]
+beta_skills: [pr-guide]
 ---
 
 # One source-layout skill with language overlays
@@ -323,9 +325,21 @@ tried on a repository, and no scenario covers them.
 
 ## Outcome
 
-Open until the pull request lands. The decision rules hold for the final text. The
-change is a reorganization that adds a language-neutral base and TypeScript rules
-without measured loss; the only measured gain is on S3.
+Shipped in [PR #100](https://github.com/iopsystems/skills-mcp/pull/100), from branch
+`source-layout`, which merges this entry with the change. `source-layout` replaces
+`rust-source-layout`, with a base usable alone and overlays for Rust and TypeScript
+that reach both plugin and MCP users.
+
+The decision rules hold for the final text, `6bc4156`. The change is a
+reorganization that adds a language-neutral base and TypeScript rules without
+measured loss. The only gain in every round is on S3. The TypeScript overlay's
+benefit is unproven, and the survey rules added after the trial are untested.
+
+Verification at `6bc4156`: `cargo fmt --check`, clippy with `-D warnings`,
+`cargo test --locked` (175 tests), the release build,
+`scripts/render-diagrams.sh --check`, `scripts/mcp-smoke.sh` and
+`scripts/review-bridge-test.sh` pass. An independent review converged on `be64147`,
+which adds only this entry's text and the round 7 results.
 
 ## Deferred or Reopen Items
 
@@ -339,8 +353,23 @@ without measured loss; the only measured gain is on S3.
   The baseline and critic it left open are answered here for the replacement skill.
 - No version bump. The next release should mention the rename.
 
+## Skill Feedback
+
+### pr-guide (beta)
+
+- **Confirmation** — "Rebuild the explanation around the final change" held when
+  the trial made the first draft of the pull request body stale. The body was
+  rewritten around what the trial changed, not extended with an account of each
+  commit.
+- **Confirmation** — separating an author's checks from an independent review caught
+  a sentence that gave the reviewer's test run at `be64147` as the author's.
+
 ## Appendix: Skills Invoked
 
 - `engineering-journal` — structure and lifecycle of this entry.
 - `technical-prose` — wording of this entry.
 - `source-layout` — in the evaluation runs only.
+- `pr-guide` (beta) — the pull request body.
+- `receiving-code-review` — the round 7 findings.
+
+The session's context was compacted once, so this list may be incomplete.
