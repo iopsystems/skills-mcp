@@ -180,8 +180,10 @@ Checked on scratch projects with TypeScript 5.9.3, Node 22 and Vitest 4.1:
 - with `verbatimModuleSyntax`, `import { type T }` still loads the module and
   `import type` does not; without it, an import used only for types is removed;
 - an importing file cannot assign to an imported `let` (TS2632, and TS2540 through
-  a namespace import), and the assignment throws in Node and in Vitest, while
-  reads follow later changes and both a setter and an exported object work;
+  a namespace import), and the assignment throws in native ES modules in Node and
+  in Vitest, while reads follow later changes and both a setter and an exported
+  object work. Compiled to CommonJS, the assignment changes the variable without an
+  error;
 - `vi.mock` of the entry point leaves a part's direct import unmocked, Vitest passes
   a file with a type error, and it skips a file outside its pattern.
 

@@ -47,10 +47,12 @@ not seen. This compiles.
 A variable that is never reassigned can be passed as an ordinary argument.
 
 A module's own `let` variables need the same care. Another file can import one
-and sees its current value, but cannot assign to it: `tsc` reports an error, and
-at run time the assignment throws. Before moving a function that assigns such a
-variable, put the variables in one exported `const` object, or export a setter
-from the module that declares them.
+and sees its current value, but must not assign to it. `tsc` reports an error.
+In native ES modules the assignment throws, but code compiled to CommonJS can
+change the variable silently, so a build that does not check types may hide the
+mistake. Before moving a function that assigns such a variable, put the
+variables in one exported `const` object, or export a setter from the module
+that declares them.
 
 ## Tests
 
