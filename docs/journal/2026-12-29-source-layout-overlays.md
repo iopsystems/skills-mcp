@@ -60,7 +60,7 @@ The brief listed six points. Writing out both languages changed the list twice:
 
 | Point | Question in the base | Rust | TypeScript |
 | --- | --- | --- | --- |
-| Entry point | Which file is a module's public face, and how does it name its parts? | `foo.rs` or `foo/mod.rs`, whichever the repository uses, never both. It holds `mod` lines, selected re-exports and wiring. | Keep `foo.ts` where it is and put the parts in `foo/`. `./foo.js` then resolves under every `moduleResolution`; `nodenext` ESM does not resolve a directory to `index.ts`. Never both `foo.ts` and `foo/index.ts`. |
+| Entry point | Which file is a module's public face, and how does it name its parts? | `foo.rs` or `foo/mod.rs`, whichever the repository uses, never both, which the compiler rejects. It holds `mod` lines, selected re-exports and wiring. | Keep the file callers already import, `foo.ts` or `foo/index.ts`, and put the parts in `foo/`. Do not turn `foo.ts` into `foo/index.ts`: `nodenext` ESM does not resolve a directory to its index. Do not add the other form as a second entry point during a split. If both exist, they are distinct modules: keep each path that callers use, and check both imports against the build. |
 | Public paths | How does an old import path keep working after a move? | Explicit `pub use` in the facade, so `crate::foo::Item` still compiles and is the same type. No duplicated definitions. | Named re-exports, `export type` for types. No `export *`: it publishes whatever a part exports later. In a package, the `exports` map decides which paths are public; without one, every file is. |
 | Visibility | How does an item stay usable by its sibling files without becoming public? | Private child modules and the narrowest of private, `pub(super)` and `pub(crate)`. No `pub` or glob to silence a privacy error. | `export` is the only level between files, so the entry point's re-exports and the `exports` map are the boundary. `@internal` with `stripInternal` changes only declarations. Do not drop a class's `private` to move a method out. |
 | Shared state | How do functions that shared local variables reach them after a move? | A struct the functions borrow. `&mut self` borrows all of it, so pass the fields or split the struct when two parts are used at once. Struct fields drop in declaration order and locals in reverse, so check guards and handles. | One object passed by reference. Copying or destructuring a reassigned `let` freezes its value. |
@@ -244,7 +244,8 @@ input, and a skill without `languages/` loads as before. In
 - Evals: the draft's eight scenarios and the eight from `rust-source-layout`
   merge into one corpus. The table, small-fix, invariant and generated-code cases
   exist in both and keep the union of their expectations. TypeScript, mixed-language
-  and no-overlay cases are new. The draft's "Rust uses both skills" is replaced.
+  and no-overlay cases are new. One TypeScript case has a package whose callers use
+  both `./foo.js` and `./foo/index.js`; both paths must survive. The draft's "Rust uses both skills" is replaced.
 - The journal index. Past entries, fixtures and results stay as they are, including
   the open status of the
   [2026-10-14 entry](2026-10-14-rust-source-layout.md).
