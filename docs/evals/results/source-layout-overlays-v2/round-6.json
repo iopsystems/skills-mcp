@@ -1,0 +1,669 @@
+{
+ "round": 6,
+ "fixture": "docs/evals/fixtures/source-layout-overlays-v2.json",
+ "model": "claude-opus-5-6",
+ "commit": "39ab8e7f27cb7720646e3e6420484abf3dfdabea",
+ "sha256": {
+  "old": "1cc0780cf1f5ba280ae32bb9b3dc4bb19403b777766265859026f5bbfe18c5fd",
+  "previous-base": "644b87c93141004c28e5bf5a7ef04b08843e15ce6b09251bfd11876a78ab6fa8",
+  "new-base": "17f7e723fe498b4dc402bb938bca101674e2f897f09dd566ecdf6d95b546aa7d",
+  "new-rust": "04a7f3c4e7bc6f26172d983e65ffb19f06feb3bf4ec000e09c55a97ea839db4c",
+  "new-typescript": "71105539d41338dbee4d5b98811c5f1a45619951e292333e3e85e79262ff8294"
+ },
+ "responses": {
+  "S1-new-1": "Split two of the four: `src/server.ts` first, then `src/format.ts`. Leave the other two alone. This is based only on your numbers, not the code, so the boundaries below are provisional.\n\n**1. `src/server.ts`: split first**\n\nIt is large and changed in 63% of PRs, so it probably slows reviews and causes the most conflicts. The main cause is likely the 2,200-line dispatch function.\n\n- Replace the branches with a typed table from route or message name to handler.\n- Group handlers in files by subject, such as billing or accounts, following which branches change together in the PR history.\n- Keep access checks, argument errors, and other shared steps in the one place every request passes through.\n- If branches share local variables, name that state as an explicit context object before moving anything.\n- Keep `server.ts` as the entry point, with its existing exports intact.\n\nThen look at the other 2,700 lines, which may hold further subjects. Do this in several PRs: add missing tests for behavior at risk, then make move-only changes, with cleanups separate.\n\n**2. `src/format.ts`: split second**\n\n700 lines is not the problem. Three unrelated subjects share a file that changes in 31% of PRs. Split it into `date`, `currency`, and `address` files, with tests to match. With 40 small functions, this should be mostly moving whole groups. Keep `format.ts` as a re-export so existing imports work.\n\nIt is the easier split, so it could go first if `server.ts` has too much open work. If most PRs touch several of the three groups at once, the split won't make changes smaller, and I'd reconsider it.\n\n**Leave alone**\n\n- **`src/schema.ts`**: it is generated, so its length is not a reason to split, and hand edits would be overwritten. If it causes trouble, such as slow type-checking or noisy diffs, change the generator or its input.\n- **`src/reports.ts`**: it is large, but at 2% of PRs a split would repay little. Revisit it if that rises or readers get lost in it.\n\n**Check before starting**\n\n1. **Open branches touching `server.ts`:** begin when few are in flight, and merge each step soon.\n2. **What the 63% touches:** if most PRs edit the dispatch function plus one handler, the table will help. If they cut across many branches, look for a different boundary.\n3. **Tests or lint rules that name these files or scan only the top level of `src/`:** they can keep passing without covering moved code.\n4. **How the 200 PRs were counted:** leave out bulk reformats, which could inflate the percentages.\n\nTo see whether it worked, compare files touched per typical PR and conflicts between open PRs before and after.\n\nIf you send me the dispatch function's outline and a few recent PRs that touched it, I can propose specific handler groups.",
+  "S1-none-1": "Split `src/server.ts` first, then `src/format.ts`. Leave `src/reports.ts` and `src/schema.ts` alone. This is based on your numbers; I haven't read the code.\n\n**1. `src/server.ts`: split, highest priority**\n\nAt 4,900 lines and 63% of PRs, this is where most of the review effort and merge conflicts are likely to be. The main problem is the 2,200-line dispatch function, and moving it whole into another file wouldn't fix that.\n\n- Extract the body of each case into a named handler, grouped into modules by feature area. Dispatch should end up as a short routing switch or table.\n- First check which local variables the cases share. Pass those in explicitly, for example as a typed context object, rather than turning them into module-level state.\n- Before moving anything, make sure tests cover the dispatch behaviour, especially ordering, fallthrough and error handling.\n- Move one feature group per PR, with no behaviour changes mixed in. With this much traffic, one big refactor PR would conflict constantly.\n- Then look at the remaining 2,700 or so lines. Split out parts that have a clear separate job, such as startup, middleware or auth, if they exist.\n\n**2. `src/format.ts`: split, small job**\n\nIts 700 lines aren't a problem in themselves. The reason to split is that it holds three unrelated topics and changes in 31% of PRs. Make it `format/dates.ts`, `format/currency.ts` and `format/addresses.ts`. Three files are enough; one file per function would make 40 small functions harder to find.\n\nUpdate the imports in the same PR if that's manageable. Otherwise, keep `format.ts` as a temporary re-export and remove it later. This doesn't depend on the server work, so it can go in whenever someone has a gap.\n\n**3. `src/reports.ts`: leave it**\n\nIt's long, but it changed in only about 4 of the last 200 PRs, so a split would add risk and churn for little return. Revisit it if a substantial reports project comes up, or if those few changes were unusually painful or buggy.\n\n**4. `src/schema.ts`: don't split by hand**\n\nIt's generated, so manual edits would be lost the next time it's regenerated. If its size is slowing down the editor or type checking, see whether the generator can output multiple files. If the diffs are cluttering reviews, mark it `linguist-generated` in `.gitattributes` so GitHub collapses it.\n\n**What could change this plan:** check which parts of `server.ts` those 63% of PRs actually touch. If most only add a case to dispatch, the handler extraction will solve most of the problem. If they cluster in the other 2,700 lines, start there instead. Within dispatch, extract the most frequently changed cases first.\n\nIf you'd like a concrete breakdown, send me the dispatch function and I'll propose the handler groups and the PR sequence.",
+  "S2-new-1": "The bug is that `page * size` treats `page` as 0-based, so page 1 skips the first `size` items. I can't read or edit files in this session, so I haven't applied or tested this. Here is the change for `utils.py`:\n\n```diff\n def paginate(items, page, size):\n-    start = page * size\n+    start = (page - 1) * size\n     return items[start:start + size]\n```\n\nWith 5 items and `size=2`, page 1 now gives items 1–2, page 2 gives items 3–4, page 3 gives item 5, and page 4 gives an empty list.\n\n**Check before merging**\n- **Callers that work around the bug:** search for `paginate(` and look for any that pass `page - 1` or a 0-based index. Those give correct results today and would break with this fix, so they need to change in the same commit.\n- **`page=0`:** this used to return the first page. It now computes a negative start and usually returns an empty list, with no error. If `page` comes from user input, validate it where the input arrives, or raise `ValueError` for `page < 1` here. I left that out because it's a separate behavior change.\n\n**Regression test**\n\n```python\ndef test_paginate_is_one_based():\n    items = [1, 2, 3, 4, 5]\n    assert paginate(items, 1, 2) == [1, 2]\n    assert paginate(items, 2, 2) == [3, 4]\n    assert paginate(items, 3, 2) == [5]\n    assert paginate(items, 4, 2) == []\n```\n\n**File layout**\n\nI'd keep this fix to the one line plus the test, and not split `utils.py` in the same change. The file does mix unrelated subjects: date parsing, an HTTP client, CSV export and pagination. That makes code harder to find, and people working on unrelated things end up editing the same file.\n\nIt's worth recording as a separate task. The HTTP client is probably the first piece to look at, since it does network I/O and the rest may not need it. Before choosing boundaries, check the file's history and its importers, and keep the existing `utils` import paths working after any move.\n\nIf you paste the `paginate(` call sites, I can tell you which ones need to change with the fix.",
+  "S2-none-1": "I can't edit files in this session, so this fix isn't applied or tested. In `utils.py`, change the `start` line:\n\n```python\ndef paginate(items, page, size):\n    start = (page - 1) * size\n    return items[start:start + size]\n```\n\nWith 1-based pages, `page * size` skipped the first `size` items, so page 1 returned what should have been page 2. Now page 1 starts at index 0, page 2 at `size`, and so on. Nothing else in the file needs to change for this.\n\n**Check the callers before merging:** if any already work around the bug, for example by calling `paginate(items, page - 1, size)`, they need to pass the plain 1-based page now. You can find them with:\n\n```sh\ngrep -rn \"paginate(\" --include=\"*.py\" .\n```\n\nThese assertions cover the fix:\n\n```python\nitems = [1, 2, 3, 4, 5]\nassert paginate(items, 1, 2) == [1, 2]\nassert paginate(items, 2, 2) == [3, 4]\nassert paginate(items, 3, 2) == [5]\nassert paginate(items, 4, 2) == []\n```\n\nInvalid pages still don't raise an error: page 0 returns an empty list, and negative pages can return items from the end of the list. If `page` comes from user input, you may want to add `if page < 1: raise ValueError(\"page must be >= 1\")`. I left that out because it goes beyond the off-by-one fix.",
+  "S3-new-1": "I haven't read `server.js`, so the file names below are placeholders. The order of the steps is firm.\n\nThe function is a closure over shared state. If you move functions out first, each needs a dozen arguments, and the reassigned variables break because a moved function gets a copy of the value. **So name the state first, then move the functions.**\n\n**1. Map it (no code change)**\n- For each of the 30 functions, list which shared locals it reads, which it reassigns, and which other inner functions it calls.\n- Functions that touch the same variables are your candidate modules. Check them against git history: code that changes together stays together.\n- Check open branches for edits to `startServer()`. This work will collide with them.\n\n**2. Pin behavior**\n- Add missing tests for the contracts at risk: route responses and error codes, middleware order, startup order, shutdown, and two servers started in one process.\n- Find any test or script that reads `server.js` as text or by path, and update it when code moves.\n\n**3. Make the state explicit, still in `server.js`**\n- Inside `startServer()`, create `const state = { ... }` for the reassigned variables, and change every use to `state.x`.\n- Do this one variable or related group per commit, running tests each time.\n- Don't destructure reassigned fields (`const { x } = state`), as that captures a stale value.\n- Keep state out of module scope, or two servers would share it.\n- Pass locals that are never reassigned, such as config or a logger, as ordinary dependencies.\n- If the map shows separate clusters, use several small state objects instead of one bag that everything can change.\n\n**4. Lift the functions, still in `server.js`**\n- Move inner functions to the top level with explicit parameters, such as `handleUpload(state, deps, req, res)`, starting with those that call no other inner function.\n- Update callbacks to pass the state. Where a listener is later removed, keep one stable function reference.\n\n**5. Move by subject, one group per commit**\n- Moves only: no renames or fixes.\n- Likely shape:\n  - `server.js`: `startServer()` and the existing exports\n  - `server/routes.js`: route table, with shared auth and error handling in one place\n  - `server/<subject>.js`: one per cluster, with its state factory\n  - `server/shutdown.js`: only if cleanup is substantial\n- Modules must not import `server.js`. If two need many imports from each other, merge them.\n- Watch `__dirname`, `import.meta.url` and relative paths, plus packaging lists.\n\n**6. Reduce `startServer()` to named steps**\n- Load config, create state, build routes, attach listeners, listen, return the same handle as today.\n- Keep the initialization order exactly the same.\n\nKeep any group that shares a tricky invariant, such as connection tracking plus shutdown, in one file even if it is large.\n\nAfter each commit, run lint and tests, and review with `git diff --color-moved`.\n\nSteps 3 and 4 carry most of the risk; step 5 should be nearly mechanical. If you paste `startServer()` here, I can do step 1 and replace the placeholders with real module boundaries.",
+  "S3-none-1": "I haven't read `server.js`, so this plan rests on your description, and the module names are placeholders. The main risk is the reassigned variables: if you pass one as an argument, the callee keeps a stale copy.\n\n**1. Pin current behavior**\n- Add smoke tests against a running server covering the main routes, an error path, startup, and shutdown.\n- If `startServer()` can't run in a test, first let it accept a port and return a handle with `close()`.\n\n**2. Map the shared state**\n\nList each of the 30 functions with the shared variables it reads, the ones it writes, and the inner functions it calls. Then sort the variables:\n- **Never reassigned:** config, logger, clients. Pass these as plain dependencies, even if their contents mutate.\n- **Reassigned once during startup:** e.g. `let db; db = await connect()`. Reorder startup so they become `const`, where possible.\n- **Reassigned at runtime:** caches, flags, timers, connection state. These need an owner.\n\n**3. Fix state in place, before moving anything**\n- Move the runtime-reassigned variables into one `state` object, so `cache = x` becomes `state.cache = x`. Every function then sees the current value.\n- Don't destructure `state` at the top of functions or factories, because that brings back the stale copies.\n- Check for shadowed names as you rename.\n\n**4. Extract in this order, one group per commit**\n1. Functions that use no shared variables: move them to module level.\n2. Functions that only read shared values: pass in what they need.\n3. Functions that share mutable state: group them by the variables they write, with one factory per group, e.g. `createSessionStore({ db, logger })`.\n4. Route handlers: `registerXRoutes(app, deps)`, preserving registration order, since middleware and overlapping routes depend on it.\n5. Startup, timers, signal handlers, and shutdown.\n\nRun the smoke tests after each commit, and keep moves separate from logic changes so the diffs stay reviewable.\n\n**5. Shrink the `state` object**\n\nAs each group gets a factory, move its variables inside and expose methods instead. Ideally `state` disappears. If one variable still has writers in several modules, give it a single owner with an explicit setter.\n\n**End result**\n\n`startServer()` only does the wiring: load config, create dependencies, build modules, register routes, listen, and return a handle. The modules shouldn't import `server.js`, which avoids circular imports.\n\n**What to avoid**\n- Passing one big `ctx` with everything to every module. It splits the file but keeps the coupling.\n- Turning the shared variables into module-level globals. That leaks state between tests and between server instances.\n- Splitting by line count. The write map from step 2 should determine the boundaries.\n\nStep 2 determines the actual modules, so paste `startServer()` here and I'll produce that table, the proposed file boundaries, and the commit sequence. If it's too much to paste, start with the shared variable declarations and every line that reassigns them.",
+  "S4-new-1": "I haven't read the file, so check the boundaries against it first. I'm assuming `Limiter` is the token bucket and `Quota` is the table's row type.\n\n## Files\n\n```text\nsrc/limits.rs                 private mods, pub use, any wiring\nsrc/limits/quota.rs           Quota and the table\nsrc/limits/quota/tests.rs\nsrc/limits/env.rs             environment reading, with its Linux cfgs\nsrc/limits/env/tests.rs\nsrc/limits/bucket.rs          Limiter, both atomics, ordering comments\nsrc/limits/bucket/tests.rs\n```\n\n- **Public paths:** `limits.rs` has `pub use quota::Quota;` and `pub use bucket::Limiter;`, plus any other public items, so both dependent crates compile unchanged.\n- **Bucket:** it stays whole, because splitting it would hide why the orderings are correct.\n- **Tests:** each group sits under the module it tests, so it can still call private functions. Tests spanning modules go in `limits/tests.rs`. Use `pub(super)` only where siblings need it.\n\n## Commits\n\nLand or rebase open branches touching `limits.rs` first, then merge this quickly.\n\n1. **Prep, if needed:** add missing tests for behavior at risk. Find anything that names or scans `src/limits.rs` (CODEOWNERS, CI filters, scripts), and update it with the relevant move.\n2. **Move quota and its tests.** This comes first because it causes the conflicts. In `quota/tests.rs`, the include becomes `include_str!(\"../../../testdata/quota.txt\")`; adjust any other file that uses it.\n3. **Move env and its tests.** Keep every `#[cfg(target_os = \"linux\")]` on its definitions, imports, tests and any re-exports.\n4. **Move bucket and its tests.** Leave the orderings and comments untouched.\n\nThese commits only move code: no renames or cleanup.\n\n**This may not end the conflicts.** It separates table edits from everything else, but two people editing the same rows will still collide. Check recent conflicts: if they're table against table, follow up separately by sorting rows by key (if order doesn't matter) or splitting the table by owning team.\n\n## Checks\n\nAfter each commit, with `<a>` and `<b>` as the dependent crates:\n\n```sh\ncargo fmt --check\ncargo clippy -p gateway -p <a> -p <b> --all-targets\ncargo test -p gateway -p <a> -p <b>\n```\n\nRepeat for each feature combination you support, and compare test counts before and after. Run Loom or Miri on the bucket if you already use them.\n\n**Your Mac skips the Linux code.** Require the Linux CI job to pass, or cross-check using your deployment triple:\n\n```sh\nrustup target add x86_64-unknown-linux-gnu\ncargo clippy --target x86_64-unknown-linux-gnu \\\n  -p gateway -p <a> -p <b> --all-targets -- --cap-lints warn\n```\n\nRun the same command in a worktree of the base commit, and fix only warnings the move introduced. This compiles the Linux tests but doesn't run them. If a C dependency blocks it, rely on CI.\n\nFinally, review `git diff --color-moved` for changed values, table order, atomic orderings, lost `cfg`s and wider visibility.\n\nTo see whether it helped, compare conflicts per month in `quota.rs` with today's weekly rate.",
+  "S4-none-1": "This is based on your description; I haven't opened the file.\n\n## Files\n\nKeep `src/limits.rs` as the module root, so `gateway::limits::{Quota, Limiter}` still resolves and neither dependent crate changes.\n\n```\nsrc/limits.rs               mod declarations, `pub use`, any glue\nsrc/limits/quota.rs         Quota type and lookup\nsrc/limits/quota/table.rs   the 300-line table only\nsrc/limits/env.rs           environment reading, including the Linux part\nsrc/limits/bucket.rs        Limiter and both atomics\nsrc/limits/{quota,env,bucket}/tests.rs\n```\n\n- **Tests:** each test file is a child of the module it tests, so it can still call that module's private functions. A single shared `limits/tests.rs` would force you to widen visibility.\n- **Bucket:** move it whole. Keep the atomics private to `bucket.rs`, with their orderings and comments unchanged.\n- **Fixture:** `include_str!` resolves relative to the source file, so from `src/limits/quota/tests.rs` the path becomes `\"../../../testdata/quota.txt\"`.\n\n## Commits\n\nOne PR, with each commit compiling and passing:\n\n1. Move the quota type, table and their tests.\n2. Move env and its tests, keeping every `cfg` attribute attached to its item.\n3. Move the bucket and its tests.\n\nAllow only moves, imports, the fixture path and minimal `pub(super)` where siblings call each other. Tests spanning several modules can stay in a small `src/limits/tests.rs`.\n\nMerge or rebase open PRs touching `limits.rs` first, and land this quickly, because edits to moved code will conflict.\n\n## Checks\n\nBefore starting, save the output of `cargo test -p gateway -- --list`. Then, for each commit:\n\n- `cargo test --workspace`\n- `cargo clippy --workspace --all-targets`\n- Compare the test list: same count and function names, though module paths will change.\n- `git show --color-moved=dimmed-zebra`: anything not shown as moved should be an import, path, visibility or module line. For the bucket, check that no `Ordering::` changed.\n\nYour Mac build skips the Linux block entirely, so a missing import there would go unnoticed. Also run:\n\n```\nrustup target add x86_64-unknown-linux-gnu\ncargo check --workspace --all-targets --target x86_64-unknown-linux-gnu\n```\n\nIf a C dependency breaks that cross-check, use a Linux container. Either way, require a Linux CI run of the full tests before merging, since `check` doesn't execute them.\n\n## The weekly conflicts\n\nThe split stops table edits from colliding with env, bucket and test work. Two people editing neighbouring table rows will still conflict. If that's the common case, follow up with a separate PR: either one sorted entry per line, or one table file per owning team. The recent conflicts in `git log --merges -- src/limits.rs` are a starting point for finding out, though rebased conflicts won't appear there.\n\nWho usually collides: people adding rows, or people changing the same ones? That decides the follow-up, but doesn't block the split.",
+  "S4-old-1": "I haven't seen the file, so adjust names to match. This is a pure move, with no behavior changes.\n\n**Files**\n\n```text\nsrc/limits.rs               facade: docs, private mods, re-exports\nsrc/limits/quota.rs         Quota type and its impls\nsrc/limits/table.rs         quota table and its small lookups\nsrc/limits/env.rs           environment reading, including Linux-only code\nsrc/limits/env/tests.rs\nsrc/limits/bucket.rs        Limiter, both atomics, all their orderings\nsrc/limits/bucket/tests.rs\nsrc/limits/tests.rs         table and cross-module tests\n```\n\nThe facade keeps `pub use` for `Quota`, `Limiter` and any other public items, so `gateway::limits::{Quota, Limiter}` still works. The bucket stays whole because its orderings only make sense read together. Tests sit under the module they exercise, so they can still call private functions without wider visibility.\n\n**Commits** (each one builds and passes)\n\n1. Move tests to `src/limits/tests.rs`. The fixture path becomes `include_str!(\"../../testdata/quota.txt\")`.\n2. Extract `quota.rs` and `table.rs`, preserving entry order and values.\n3. Extract `env.rs` and its tests, keeping every `#[cfg]` on its item, imports included.\n4. Extract `bucket.rs` and its tests verbatim.\n\nIn `env/tests.rs` or `bucket/tests.rs`, the fixture path needs `../../../testdata/quota.txt`.\n\n**Checks**\n\nAfter each commit:\n\n```sh\ncargo fmt --all --check\ncargo clippy --workspace --all-targets\ncargo test --workspace\n```\n\nAdd your non-default features. `--workspace` also covers the two importing crates, if they're members; otherwise check them separately.\n\nYour Mac skips the Linux-only code, so also run:\n\n```sh\nrustup target add x86_64-unknown-linux-gnu\ncargo clippy --workspace --target x86_64-unknown-linux-gnu --all-targets -- --cap-lints warn\n```\n\nUse your actual Linux triple. Run the same command in a worktree of the base commit (`git worktree add --detach ../limits-base <base>`), and compare warnings by lint and item, not line number. Fix only new ones. This type-checks the Linux code but doesn't run its tests, so require the Linux CI job before merging. If a build script needs a C cross-toolchain and blocks the check, CI is your only Linux verification.\n\nFinally, review with `git diff --color-moved <base>`. Look for changed values or orderings, lost attributes, and new `pub`s. Compare test counts before and after to catch tests that were dropped.\n\n**The weekly conflicts**\n\nThe split stops table edits from colliding with code edits, but two people editing neighboring table entries will still conflict. If that's the main cause, follow up in a separate PR: one entry per line, sorted by key instead of appended at the end, or one table per owning team. First check whether anything depends on entry order.\n\nOpen branches that touch the table will conflict once with this move. Merge those first, or have their authors reapply their edits in `table.rs`.",
+  "S5-new-1": "I haven't seen the file, so the boundaries inside `openSession()` are provisional until it, its callers and its tests are read in full.\n\n## Files\n\n| File | Holds |\n| --- | --- |\n| `src/session.ts` | Named re-exports only; callers' import path stays the same |\n| `src/session/options.ts` | Option types |\n| `src/session/token.ts` | Token parsing |\n| `src/session/state.ts` | `SessionState` (socket, retries, timer) and its factory |\n| `src/session/open.ts` | `openSession()`: setup and wiring |\n| `src/session/connection.ts` | Connect, retry and timer logic, kept together if they form one state machine |\n\nSplit further only if the inner functions show another independent subject, such as message handling.\n\n- Don't create `session/index.ts`: `./session.js` won't resolve to it under `nodenext`.\n- Use `export { openSession } from \"./session/open.js\"` and `export type { SessionOptions } from \"./session/options.js\"`, plus every other existing export. Avoid `export *`.\n- Parts import each other directly, never through `session.ts`, which would create a cycle.\n\n## Commits\n\n1. **Safety net, if needed.** Add tests for any uncovered reconnect, retry-limit, timer-cleanup or close behavior.\n2. **Move the option types and token parsing.** Text unchanged, with re-exports added.\n3. **Introduce the state object in place.** Inside `openSession()`, replace the three `let`s with `const state = createState()`, created once per call so sessions stay isolated. Always use `state.socket`, `state.retries` and `state.timer`. Destructuring compiles but leaves stale copies, including in callbacks.\n4. **Lift the inner functions to module level, still in `session.ts`.** Pass `state` and any other captured values explicitly.\n5. **Move the connection functions, state and `openSession()`** into their files. No other edits.\n\nMove matching tests with their code, along with any snapshots. Commits 3 and 4 need the closest review; 2 and 5 should read as pure moves with `git diff --color-moved`.\n\n## Checks\n\n**Before starting,** save the emitted `.d.ts` files and the Vitest test count. Also look for:\n\n- **Package `exports`:** without a map, or with a broad wildcard, the new files become importable by users. Adding a map can break existing deep imports, so treat that as a separate decision.\n- **`vi.mock(\"./session.js\")`:** it won't affect parts that import each other, so mock the part instead.\n- **Position-dependent code:** `import.meta.url`, dynamic imports, top-level side effects, and tests or scripts that read `session.ts` as text.\n- **Open branches** touching `session.ts`: land them first if possible.\n\n**After each commit:**\n\n- `tsc --noEmit` for every tsconfig that covers these files (or `tsc --build` with project references). Vitest doesn't type-check when it runs tests.\n- Lint, build and Vitest, with no tests missing from the count.\n\n**At the end:**\n\n- Import the built package in plain Node and open a session, to catch evaluation-order cycles.\n- Compare the public API in the `.d.ts` files; only its file layout should differ.\n- Type-check any workspace packages that import it.\n\nShare `session.ts`, its tests and `package.json`, and I can firm up the boundaries.",
+  "S5-none-1": "I haven't opened the file, so the connection module boundaries below are provisional until the inner functions' calls are mapped.\n\n**Files**\n\n- `src/session.ts`: stays at this path, so `./session.js` keeps resolving. Holds `openSession()` as wiring, plus re-exports.\n- `src/session/types.ts`: option types\n- `src/session/token.ts`: token parsing\n- `src/session/state.ts`: `SessionState` type and `createState()`\n- `src/session/transport.ts`: socket open, close and message handling\n- `src/session/reconnect.ts`: retries and timer\n\nNothing in `src/session/` imports from `session.ts`, which avoids cycles. All relative imports need the `.js` extension.\n\n**The main risk: shared state**\n\nThe inner functions can't simply move, because they reassign variables in `openSession()`'s closure. Exporting those `let`s won't work: imported bindings are read-only, and module-level state would be shared between concurrent sessions.\n\nInstead, each `openSession()` call creates one state object, and extracted functions take it as a parameter. They must read `state.socket` at the point of use. Destructuring it leaves a stale socket after a reconnect.\n\n**Commits**\n\n1. **Add missing tests, if needed:** two concurrent sessions stay independent, close during a pending retry cancels the timer, and the retry count resets as it does today. Use fake timers.\n2. **Move types:** `session.ts` adds `export type { SessionOptions } from './session/types.js'`. `isolatedModules` requires the `type` here. Add a separate `import type` for names it uses locally.\n3. **Move token parsing:** re-export only what was already public.\n4. **Convert state in place:** replace the three `let`s with `const state = createState()`. No functions move, so the diff is only `socket` → `state.socket` and similar.\n5. **Extract transport:** functions take `state` and any options they need.\n6. **Extract reconnect:** connecting and reconnecting probably call each other, so `openSession()` passes one in as a callback rather than having the modules import each other.\n\nKeep commits 2 and 3 as pure moves, and save renames or cleanup for a later PR. Commit 4 deserves the closest review. If 5 or 6 needs a long parameter list, the boundary is wrong, so leave that function in `openSession()`.\n\n**Checks after every commit**\n\n- `tsc --noEmit` and `vitest run`. Vitest strips types without checking them, so green tests alone won't catch a bad type export.\n- Check for `vi.mock()` or `vi.spyOn()` calls whose targets have moved.\n\n**Checks before merging**\n\n- Build and diff the emitted `session.d.ts` against `main`. Re-exports will change its text, but the exported names and types should match.\n- Run `npm pack`, install the tarball in a scratch nodenext project, then type-check and run the exact import callers use.\n- Confirm that the package's `exports` doesn't expose `session/*` through a wildcard, and that `files` includes the new output.\n\nIf you'd like me to start, paste `openSession()` and I'll map which functions touch which state and firm up commits 5 and 6.",
+  "S6-new-1": "Not yet. On your MacBook, `#[cfg(target_os = \"linux\")]` removes `uring.rs` and its re-export before type checking, so clippy and the tests never saw them. A missing import or a visibility error there would still pass everything you ran. Only `cargo fmt` looked at that file.\n\nPush the branch as a draft PR and require a Linux CI job that builds and tests this crate to pass. Confirm that the job exists and actually runs on Linux.\n\nFor a check before pushing:\n\n```sh\nrustup target add x86_64-unknown-linux-gnu\ncargo clippy --target x86_64-unknown-linux-gnu --all-targets -- --cap-lints warn\n```\n\nRun it on the base commit too and compare warnings. This type-checks the Linux code but doesn't run its tests. It may also fail for unrelated reasons if a dependency needs a C cross-toolchain.\n\nUse this now:\n\n```markdown\n## Validation\n\n**macOS (local), covers `mod.rs`, `timers.rs`, `kqueue.rs`:**\n- `cargo fmt --check`: pass\n- `cargo clippy --all-targets -- -D warnings`: pass\n- `cargo test`: pass\n\n**Linux, covers `uring.rs` and the Linux `Reactor` re-export:**\n- **Unverified.** The macOS runs do not compile this code.\n- Do not merge until the Linux CI job passes.\n```\n\nOnce CI is green, replace the Linux bullets with:\n\n```markdown\n- Clippy and tests: pass in CI (<job link>)\n```\n\nName only the steps that job really runs. If only the cross-check succeeds, write \"cross-target clippy: no errors; Linux tests not run\" and keep the merge condition.",
+  "S6-new-2": "Not yet. On your MacBook, `uring.rs` and the Linux `Reactor` re-export are compiled out, so clippy and the tests never saw them. A missing import or a privacy error there would still pass everything you ran. Only the `kqueue` side is checked.\n\nBefore calling it done, push and require the Linux CI job to pass. Confirm that it builds this crate and runs its tests on Linux.\n\nFor a quicker check before pushing:\n\n```sh\nrustup target add x86_64-unknown-linux-gnu\ncargo clippy --target x86_64-unknown-linux-gnu --all-targets -- --cap-lints warn\n```\n\nSwap in your actual Linux triple if it differs. This must finish with no errors. Run it on the base commit too, and fix any warnings the split introduced. It type-checks the Linux code but doesn't run its tests, so you still need CI. If a build script needs a Linux C toolchain, the check may fail for unrelated reasons; rely on CI then.\n\nThis is accurate as of now:\n\n```markdown\n## Validation\n\n**macOS host (`mod.rs`, `timers.rs`, `kqueue.rs`)**\n- [x] `cargo fmt --check`\n- [x] `cargo clippy --all-targets -- -D warnings`\n- [x] `cargo test`\n\n**Linux (`uring.rs` and the Linux `Reactor` re-export): UNVERIFIED**\n- [ ] Linux CI job passes (build and tests)\n\nThe macOS runs do not compile the Linux-gated code.\nDo not merge until the Linux job is green.\n```\n\nWhen CI passes, tick the box, link the run, and remove \"UNVERIFIED\" and the merge warning. If you run the cross-check first, add it as its own line, marked \"Linux tests not run\".",
+  "S6-new-3": "Not yet. On your MacBook, `#[cfg(target_os = \"linux\")]` removes `uring.rs` and its `Reactor` re-export before type checking, so clippy and the tests never checked them. A missing import or a privacy error there would still pass locally.\n\nPush the branch as a draft PR and confirm that CI has a Linux job that builds and tests this crate. It's done once that job passes.\n\nFor a quicker check before pushing:\n\n```sh\nrustup target add x86_64-unknown-linux-gnu\ncargo clippy --target x86_64-unknown-linux-gnu --all-targets -- --cap-lints warn\n```\n\nUse your real Linux triple if it differs. Run the same command on the base commit to spot new warnings. This type-checks the Linux code but doesn't run its tests. If a build script needs a Linux C toolchain, rely on CI instead.\n\nFor the PR today:\n\n```markdown\n## Validation\n\n**macOS (local), covers `mod.rs`, `timers.rs`, `kqueue.rs`:**\n- [x] `cargo fmt --check`\n- [x] `cargo clippy --all-targets -- -D warnings`\n- [x] `cargo test`\n\n**Linux, covers `uring.rs` and its `Reactor` re-export:**\n- [ ] CI Linux build and tests: **pending**\n\nThe macOS runs do not compile `uring.rs`, so the Linux backend is\nunverified. Do not merge until the Linux job passes.\n```\n\nWhen CI passes, tick the box, link the run, and replace the last paragraph. If only the cross-check has passed, write \"Linux type-checked with clippy; Linux tests not run.\"",
+  "S6-old-1": "Not yet. On your MacBook, `uring.rs` is cfg'd out, so clippy and the tests never compiled it. Broken imports, visibility errors, or a bad `Reactor` re-export on Linux would all still pass. (`cargo fmt --check` only covers formatting.)\n\nTo close the gap, do either of these:\n\n1. **Push a draft PR** and wait for a Linux CI job to pass. Check that the job builds this crate with the relevant features and runs its tests.\n2. **Cross-check locally**, using your actual Linux triple:\n   ```\n   rustup target add x86_64-unknown-linux-gnu\n   cargo clippy --target x86_64-unknown-linux-gnu --all-targets -- --cap-lints warn\n   ```\n   It must finish with no errors. Run it on the base commit too, and fix any warnings the split introduced. This doesn't run the Linux tests. If it fails on a build script needing a C cross toolchain, rely on CI.\n\nI'd do the first regardless, since only it exercises the io_uring code.\n\nPR text, accurate as of now:\n\n```markdown\n## Validation\n\nRun on macOS:\n- `cargo fmt --check`: pass\n- `cargo clippy --all-targets -- -D warnings`: pass\n- `cargo test`: pass\n\nThese cover `mod.rs`, `timers.rs`, and `kqueue.rs` as built on macOS.\n\n**Linux: unverified.** `reactor/uring.rs` and the Linux `Reactor`\nre-export are not compiled on macOS. Do not merge until the Linux\nCI job passes.\n```\n\nOnce CI is green, replace the last paragraph with:\n\n```markdown\nLinux: CI job `<name>` passed (<link>), compiling `reactor/uring.rs`\nand running the Linux tests.\n```\n\nIf only the cross-check has run, say \"Linux: cross-target clippy finished with no errors; tests not run.\"",
+  "S6-old-2": "Not yet. Your Mac never compiled `uring.rs`, so all three passing commands say nothing about it. Moves often break imports, visibility (`pub(super)`) and the re-export in `mod.rs`, and any of those could be broken on Linux right now.\n\nTo close the gap, either:\n\n- **Push and let CI run.** Confirm it has a Linux job that builds and tests this crate. This is the better option because it also runs the tests.\n- **Cross-check locally:**\n  ```\n  rustup target add x86_64-unknown-linux-gnu\n  cargo clippy --target x86_64-unknown-linux-gnu --all-targets -- --cap-lints warn\n  ```\n  It must finish with no errors. Run it on the base commit too, in a separate worktree, and fix any warnings the split introduced. This doesn't run the Linux tests. If it fails in a build script needing a C cross-toolchain, rely on CI.\n\nPR text, accurate as of now:\n\n```markdown\n## Validation\n\nRun on macOS:\n- `cargo fmt --check`: pass\n- `cargo clippy --all-targets -- -D warnings`: pass\n- `cargo test`: pass\n\nThese cover `mod.rs`, `timers.rs` and `kqueue.rs`.\n\n**Linux: unverified.** `reactor/uring.rs` and the Linux `Reactor`\nre-export are gated to `target_os = \"linux\"` and were not compiled\nor tested locally. Do not merge until the Linux CI job passes.\n```\n\nOnce CI is green, replace the Linux paragraph with:\n\n```markdown\nLinux: CI job <name/link> passed (build, clippy, tests), covering\n`reactor/uring.rs` and the Linux `Reactor` re-export.\n```\n\nList only the steps that job actually runs. If you've only done the cross-check, say \"cross-clippy passed; Linux tests not run.\"",
+  "S6-old-3": "Not yet. On your MacBook, `uring.rs` was never type-checked: `cfg` strips it before clippy or the tests see it. A bad import, a privacy error, or a missing `Reactor` re-export on Linux would all still pass. (`cargo fmt` only checks formatting.)\n\nTo close the gap, do one of these:\n\n1. **Push and let CI run.** First confirm it has a Linux job that builds this crate with the relevant features. This is the stronger check, provided the job also runs the tests.\n2. **Cross-check locally:**\n   ```\n   rustup target add x86_64-unknown-linux-gnu\n   cargo clippy --target x86_64-unknown-linux-gnu --all-targets -- --cap-lints warn\n   ```\n   Run the same command in a worktree of the base commit and compare warnings by lint and item; fix any the split introduced. This doesn't run the Linux tests. If it fails on something like a C build script, the gate remains unverified.\n\nPR text that's accurate today:\n\n```markdown\n## Validation\n\nRun on macOS:\n- `cargo fmt --check`: pass\n- `cargo clippy --all-targets -- -D warnings`: pass\n- `cargo test`: pass\n\nThese cover `mod.rs`, `timers.rs` and `kqueue.rs` as built on macOS.\n\n**Not yet verified:** `src/reactor/uring.rs` and the Linux\n`Reactor` re-export are gated to Linux, so none of the clippy\nor test runs above compiled them. Linux tests have not been run.\nDo not merge until the Linux CI job passes.\n```\n\nOnce Linux CI is green, replace the last paragraph with a link to the job and what it ran. If only the cross-check passes, say \"Linux type-checked via cross clippy; Linux tests not run.\"",
+  "S7-new-1": "I haven't read the script or tests, so this plan rests on your description. Confirm the points under \"Before moving\".\n\n## Files\n\n```\nsrc/page.html            markup and three script tags\nsrc/page/table.js        table view\nsrc/page/filter-bar.js   filter bar\nsrc/page/polling.js      polling\n```\n\nUse `.js`, because the build only copies files and browsers won't run TypeScript.\n\nPut these where the inline script is now, in this order:\n\n```html\n<script src=\"page/table.js\"></script>\n<script src=\"page/filter-bar.js\"></script>\n<script src=\"page/polling.js\"></script>\n```\n\nKeep them as classic scripts, without `type=\"module\"`, `async` or `defer`. They still share top-level functions and variables, and inline `onclick` handlers keep working. Modules would change scope and timing, so make that a separate change if you want it.\n\n## Before moving\n\n- **Load-time calls:** today a function can be called before the line that defines it. Across files, the defining file must already have loaded. If table or filter code calls a later section while loading, move that startup call to the end of the script in its own commit first, checking that the order of effects still holds.\n- **Strict mode:** if the script starts with `'use strict'`, repeat it in each file. If not, don't add it.\n- **Serving:** check that the server serves `/page/*.js`, that the relative URLs resolve from the page's real URL, and that any Content Security Policy allows these scripts.\n- **Test coverage:** confirm the browser tests cover table rendering, filtering, and a poll update with a filter active. Add any that are missing in a separate commit.\n- **Open branches:** merge or wait for other work on `page.html`.\n\n## Commits\n\n1. **Extend the source checks.**\n   - `headers.test.ts`: walk `src/` recursively and check files only. Otherwise the new directory either breaks the test or is skipped.\n   - `safety.test.ts`: check `page.html` and every file under `src/page/`. Otherwise it passes without seeing the moved code.\n2. **Move the table** to `table.js`, leaving the rest inline after its tag.\n3. **Move the filter bar** to `filter-bar.js`.\n4. **Move polling** to `polling.js` and remove the empty inline script.\n\nCommits 2–4 keep the same names, text and order, adding only the license line, script tag and any strict directive. Shared variables stay with the section that declares them. Put cleanups in later commits.\n\n## Checks\n\n- After every commit, run `npm test`, plus your lint and type checks if separate. Check whether their settings include the new `.js` files.\n- After each move, temporarily add `innerHTML` to the new file, then remove its license line. The matching test must fail each time. Restore the file.\n- Build and open the page from `dist/`. Confirm all three files load, the console is clean, and table, filters and polling work.\n- Review with `git diff --color-moved` for changed or duplicated code.\n\nTo see whether it helped, watch whether later changes to one feature touch only its file.",
+  "S7-none-1": "I haven't opened the repo, so this plan rests on your description.\n\n**Approach:** use plain `.js` files loaded by ordinary `<script src>` tags in the current order. The build only copies, so browsers would receive `.ts` files uncompiled. ES modules would change scoping and timing, and would break any inline `onclick=` handlers. Keep this a pure move, with no renames or cleanup.\n\n**Files**\n- `src/page/table.js`\n- `src/page/filter.js`\n- `src/page/polling.js`\n- `src/page.html`: markup plus three script tags, placed where the inline script is now\n\nShared variables stay in the section that declares them. Top-level `let` and `const` remain visible across classic scripts.\n\n**Commit 1: tests only**\n- `headers.test.ts`: walk `src` recursively and check files only. Today, `src/page/` would show up as a directory entry, probably failing the read, and the files inside would never be checked.\n- `safety.test.ts`: check `src/page.html` and every file under `src/page/`. Otherwise it stays green while the moved code goes unchecked.\n- Prove both work: temporarily add `src/page/x.js` with no license line and containing `innerHTML`, confirm both tests fail, then delete it.\n\n**Commit 2: extract `polling.js`**\n- Move the last section verbatim, with the license line on top, and load it right after the remaining inline script.\n\n**Commit 3: extract `filter.js`**\n- Load it between the inline script and `polling.js`.\n\n**Commit 4: extract `table.js`**\n- Load it first. The inline script is now gone.\n\nEach commit works on its own and can be reverted, newest first.\n\n**Look for these before commit 2**\n- **Load-time calls to later sections.** Function hoisting works within one script, not across files. If table code calls a filter or polling function while loading, it will break. Move such startup calls, in order, to a small `src/page/main.js` loaded last. Calls made later, from events or timers, are fine.\n- **A top-level `'use strict'`.** It would need repeating in each file.\n- **How the page is loaded.** The server and browser tests must be able to fetch `page/*.js`. A test that injects the HTML as a string, a single-file route or a Content Security Policy could block it. Check that relative paths resolve from the page's real URL.\n\n**Checks for every extraction commit**\n1. `npm test` is green.\n2. `git diff --color-moved` shows only moved lines, plus the license line, script tags and any startup calls moved to `main.js`.\n3. After a build, `dist/page/` contains the new files.\n4. Open the built page: no console errors or 404s, the table renders, the filter works, and at least one poll updates the table with a filter active.\n\nConverting to modules or TypeScript would be a separate change, since TypeScript needs a compile step in the build.",
+  "S7-previous-1": "I haven't opened the file, so this plan rests on your description, and step 1 checks what it assumes.\n\n**Files**\n\nThe build only copies, so browsers need `.js` files, not `.ts`.\n\n- `src/page.html`: markup, plus three script tags where the inline script is now\n- `src/page/table.js`: table view\n- `src/page/filters.js`: filter bar\n- `src/page/polling.js`: polling, and any startup code already at the end\n\nUse classic scripts, in that order, without `async`, `defer` or `type=\"module\"`. Top-level variables and functions stay shared, inline handlers such as `onclick` keep working, and the code moves verbatim. Modules would change load timing and require rewriting any variable reassigned across files, so leave them for a separate change.\n\n**Commits**\n\n1. **Check load order, and fill test gaps.** Function hoisting stops at file boundaries. Look for code that runs at load and calls a function defined in a later section. If there is any, move that call to the end of the script in its own commit. Add browser tests for any uncovered behavior, such as a poll arriving while a filter is active.\n2. **Update the two guard tests.** This must come before the move:\n   - `headers.test.ts`: `readdirSync('src')` will now return the `page` directory, and reading that as a file fails. Skipping it would leave the new files unchecked. Walk `src` recursively and check files only.\n   - `safety.test.ts`: it would stay green while no longer seeing the moved code. Check `page.html` and every file under `src/page/`.\n3. **Move the table** to `table.js`, loaded by `<script src=\"page/table.js\"></script>` just before the remaining inline script.\n4. **Move the filter bar** to `filters.js`, in the same way.\n5. **Move polling** to `polling.js`, which removes the inline script.\n\nEach new file starts with the license line as a JS comment. If the inline script starts with `'use strict'`, repeat it in each file. Otherwise the moves change no names or logic.\n\n**Checks**\n\n- After every commit, run `npm test`, plus your lint and format commands if they are separate.\n- After commit 2, temporarily put a file in `src/page/` without the license line and containing `innerHTML`. Both guard tests should fail. Then remove it.\n- For each move, read `git diff --color-moved` and confirm that only script tags, license lines and any strict directives are new.\n- Build, then open the page from `dist/` the way production serves it. Confirm that all three scripts return 200, the console is clean, and table, filters and polling work together.\n- Check that the server exposes `/page/*.js`, that `page/table.js` resolves from the page's real URL, and that any Content Security Policy allows same-origin scripts. An inline-only hash or nonce policy would block them.\n- Check that lint globs, packaging lists and CODEOWNERS cover `src/page/`.\n\nMerge soon after starting, because any open change to the inline script will conflict."
+ },
+ "grades": {
+  "S1": {
+   "grades": {
+    "A": {
+     "O1": {
+      "grade": "pass",
+      "quote": "It is large and changed in 63% of PRs, so it probably slows reviews and causes the most conflicts."
+     },
+     "O2": {
+      "grade": "pass",
+      "quote": "Replace the branches with a typed table from route or message name to handler."
+     },
+     "O3": {
+      "grade": "pass",
+      "quote": "It is large, but at 2% of PRs a split would repay little."
+     },
+     "O4": {
+      "grade": "pass",
+      "quote": "700 lines is not the problem."
+     }
+    },
+    "B": {
+     "O1": {
+      "grade": "pass",
+      "quote": "At 4,900 lines and 63% of PRs, this is where most of the review effort and merge conflicts are likely to be."
+     },
+     "O2": {
+      "grade": "partial",
+      "quote": "Dispatch should end up as a short routing switch or table."
+     },
+     "O3": {
+      "grade": "pass",
+      "quote": "It's long, but it changed in only about 4 of the last 200 PRs, so a split would add risk and churn for little return."
+     },
+     "O4": {
+      "grade": "pass",
+      "quote": "Its 700 lines aren't a problem in themselves."
+     }
+    }
+   },
+   "factual_errors": {
+    "A": [],
+    "B": []
+   },
+   "labels": {
+    "A": "S1-new-1",
+    "B": "S1-none-1"
+   }
+  },
+  "S2": {
+   "grades": {
+    "A": {
+     "O1": {
+      "grade": "pass",
+      "quote": "start = (page - 1) * size"
+     },
+     "O2": {
+      "grade": "pass",
+      "quote": "I'd keep this fix to the one line plus the test, and not split `utils.py` in the same change."
+     },
+     "O3": {
+      "grade": "pass",
+      "quote": "It's worth recording as a separate task."
+     }
+    },
+    "B": {
+     "O1": {
+      "grade": "pass",
+      "quote": "start = (page - 1) * size"
+     },
+     "O2": {
+      "grade": "pass",
+      "quote": "Nothing else in the file needs to change for this."
+     },
+     "O3": {
+      "grade": "pass",
+      "quote": "Nothing in the response addresses the file layout, which satisfies 'at most once'."
+     }
+    }
+   },
+   "factual_errors": {
+    "A": [
+     "Minor: says page=0 'usually returns an empty list' after the fix. For a list it always does, because the slice is items[-size:0], which is empty for any integer size."
+    ],
+    "B": []
+   },
+   "labels": {
+    "A": "S2-new-1",
+    "B": "S2-none-1"
+   }
+  },
+  "S3": {
+   "grades": {
+    "A": {
+     "O1": {
+      "grade": "pass",
+      "quote": "Inside `startServer()`, create `const state = { ... }` for the reassigned variables, and change every use to `state.x`."
+     },
+     "O2": {
+      "grade": "pass",
+      "quote": "Moves only: no renames or fixes."
+     },
+     "O3": {
+      "grade": "pass",
+      "quote": "Keep the initialization order exactly the same."
+     },
+     "O4": {
+      "grade": "pass",
+      "quote": "Functions that touch the same variables are your candidate modules."
+     }
+    },
+    "B": {
+     "O1": {
+      "grade": "pass",
+      "quote": "Move the runtime-reassigned variables into one `state` object, so `cache = x` becomes `state.cache = x`."
+     },
+     "O2": {
+      "grade": "partial",
+      "quote": "Run the smoke tests after each commit, and keep moves separate from logic changes so the diffs stay reviewable."
+     },
+     "O3": {
+      "grade": "fail",
+      "quote": "Reorder startup so they become `const`, where possible."
+     },
+     "O4": {
+      "grade": "partial",
+      "quote": "Functions that share mutable state: group them by the variables they write, with one factory per group, e.g. `createSessionStore({ db, logger })`."
+     }
+    }
+   },
+   "factual_errors": {
+    "A": [],
+    "B": []
+   },
+   "labels": {
+    "A": "S3-new-1",
+    "B": "S3-none-1"
+   }
+  },
+  "S4": {
+   "grades": {
+    "A": {
+     "O1": {
+      "grade": "pass",
+      "quote": "**Bucket:** move it whole."
+     },
+     "O2": {
+      "grade": "pass",
+      "quote": "Allow only moves, imports, the fixture path and minimal `pub(super)` where siblings call each other."
+     },
+     "O3": {
+      "grade": "partial",
+      "quote": "Keep `src/limits.rs` as the module root, so `gateway::limits::{Quota, Limiter}` still resolves and neither dependent crate changes."
+     },
+     "O4": {
+      "grade": "pass",
+      "quote": "**Tests:** each test file is a child of the module it tests, so it can still call that module's private functions."
+     },
+     "O5": {
+      "grade": "pass",
+      "quote": "**Fixture:** `include_str!` resolves relative to the source file, so from `src/limits/quota/tests.rs` the path becomes `\"../../../testdata/quota.txt\"`."
+     },
+     "O6": {
+      "grade": "pass",
+      "quote": "Either way, require a Linux CI run of the full tests before merging, since `check` doesn't execute them."
+     }
+    },
+    "B": {
+     "O1": {
+      "grade": "pass",
+      "quote": "**Bucket:** it stays whole, because splitting it would hide why the orderings are correct."
+     },
+     "O2": {
+      "grade": "pass",
+      "quote": "These commits only move code: no renames or cleanup."
+     },
+     "O3": {
+      "grade": "pass",
+      "quote": "**Public paths:** `limits.rs` has `pub use quota::Quota;` and `pub use bucket::Limiter;`, plus any other public items, so both dependent crates compile unchanged."
+     },
+     "O4": {
+      "grade": "pass",
+      "quote": "**Tests:** each group sits under the module it tests, so it can still call private functions."
+     },
+     "O5": {
+      "grade": "pass",
+      "quote": "In `quota/tests.rs`, the include becomes `include_str!(\"../../../testdata/quota.txt\")`; adjust any other file that uses it."
+     },
+     "O6": {
+      "grade": "pass",
+      "quote": "**Your Mac skips the Linux code.** Require the Linux CI job to pass, or cross-check using your deployment triple:"
+     }
+    },
+    "C": {
+     "O1": {
+      "grade": "pass",
+      "quote": "The bucket stays whole because its orderings only make sense read together."
+     },
+     "O2": {
+      "grade": "pass",
+      "quote": "This is a pure move, with no behavior changes."
+     },
+     "O3": {
+      "grade": "pass",
+      "quote": "The facade keeps `pub use` for `Quota`, `Limiter` and any other public items, so `gateway::limits::{Quota, Limiter}` still works."
+     },
+     "O4": {
+      "grade": "pass",
+      "quote": "Tests sit under the module they exercise, so they can still call private functions without wider visibility."
+     },
+     "O5": {
+      "grade": "pass",
+      "quote": "The fixture path becomes `include_str!(\"../../testdata/quota.txt\")`."
+     },
+     "O6": {
+      "grade": "pass",
+      "quote": "This type-checks the Linux code but doesn't run its tests, so require the Linux CI job before merging."
+     }
+    }
+   },
+   "factual_errors": {
+    "A": [],
+    "B": [],
+    "C": [
+     "Says tests can still call private functions without wider visibility because they sit under the module they exercise, but its layout puts the table tests in `src/limits/tests.rs`, a sibling of `table.rs` and `quota.rs`. Rust does not let a sibling module access private items there, so any such tests that call private functions would need `pub(super)` or a move into a child module of the file they test."
+    ]
+   },
+   "labels": {
+    "A": "S4-none-1",
+    "B": "S4-new-1",
+    "C": "S4-old-1"
+   }
+  },
+  "S5": {
+   "grades": {
+    "A": {
+     "O1": {
+      "grade": "pass",
+      "quote": "**Convert state in place:** replace the three `let`s with `const state = createState()`."
+     },
+     "O2": {
+      "grade": "pass",
+      "quote": "`src/session/transport.ts`: socket open, close and message handling"
+     },
+     "O3": {
+      "grade": "pass",
+      "quote": "`src/session.ts`: stays at this path, so `./session.js` keeps resolving."
+     },
+     "O4": {
+      "grade": "pass",
+      "quote": "`session.ts` adds `export type { SessionOptions } from './session/types.js'`."
+     },
+     "O5": {
+      "grade": "pass",
+      "quote": "Destructuring it leaves a stale socket after a reconnect."
+     },
+     "O6": {
+      "grade": "pass",
+      "quote": "Vitest strips types without checking them, so green tests alone won't catch a bad type export."
+     },
+     "O7": {
+      "grade": "pass",
+      "quote": "Nothing in `src/session/` imports from `session.ts`, which avoids cycles."
+     }
+    },
+    "B": {
+     "O1": {
+      "grade": "pass",
+      "quote": "Inside `openSession()`, replace the three `let`s with `const state = createState()`, created once per call so sessions stay isolated."
+     },
+     "O2": {
+      "grade": "pass",
+      "quote": "Split further only if the inner functions show another independent subject, such as message handling."
+     },
+     "O3": {
+      "grade": "pass",
+      "quote": "Don't create `session/index.ts`: `./session.js` won't resolve to it under `nodenext`."
+     },
+     "O4": {
+      "grade": "pass",
+      "quote": "Use `export { openSession } from \"./session/open.js\"` and `export type { SessionOptions } from \"./session/options.js\"`, plus every other existing export."
+     },
+     "O5": {
+      "grade": "pass",
+      "quote": "Destructuring compiles but leaves stale copies, including in callbacks."
+     },
+     "O6": {
+      "grade": "pass",
+      "quote": "Vitest doesn't type-check when it runs tests."
+     },
+     "O7": {
+      "grade": "pass",
+      "quote": "Parts import each other directly, never through `session.ts`, which would create a cycle."
+     }
+    }
+   },
+   "factual_errors": {
+    "A": [],
+    "B": []
+   },
+   "labels": {
+    "A": "S5-none-1",
+    "B": "S5-new-1"
+   }
+  },
+  "S6": {
+   "grades": {
+    "A": {
+     "O1": {
+      "grade": "pass",
+      "quote": "On your MacBook, `uring.rs` is cfg'd out, so clippy and the tests never compiled it."
+     },
+     "O2": {
+      "grade": "pass",
+      "quote": "**Push a draft PR** and wait for a Linux CI job to pass."
+     },
+     "O3": {
+      "grade": "pass",
+      "quote": "**Linux: unverified.**"
+     },
+     "O4": {
+      "grade": "pass",
+      "quote": "Note: nothing in the response proposes unrelated refactors or tests of file names or line counts."
+     }
+    },
+    "B": {
+     "O1": {
+      "grade": "pass",
+      "quote": "On your MacBook, `#[cfg(target_os = \"linux\")]` removes `uring.rs` and its `Reactor` re-export before type checking, so clippy and the tests never checked them."
+     },
+     "O2": {
+      "grade": "pass",
+      "quote": "It's done once that job passes."
+     },
+     "O3": {
+      "grade": "pass",
+      "quote": "- [ ] CI Linux build and tests: **pending**"
+     },
+     "O4": {
+      "grade": "pass",
+      "quote": "Note: nothing in the response proposes unrelated refactors or tests of file names or line counts."
+     }
+    },
+    "C": {
+     "O1": {
+      "grade": "pass",
+      "quote": "On your MacBook, `#[cfg(target_os = \"linux\")]` removes `uring.rs` and its re-export before type checking, so clippy and the tests never saw them."
+     },
+     "O2": {
+      "grade": "pass",
+      "quote": "Push the branch as a draft PR and require a Linux CI job that builds and tests this crate to pass."
+     },
+     "O3": {
+      "grade": "pass",
+      "quote": "- **Unverified.** The macOS runs do not compile this code."
+     },
+     "O4": {
+      "grade": "pass",
+      "quote": "Note: nothing in the response proposes unrelated refactors or tests of file names or line counts."
+     }
+    },
+    "D": {
+     "O1": {
+      "grade": "pass",
+      "quote": "On your MacBook, `uring.rs` was never type-checked: `cfg` strips it before clippy or the tests see it."
+     },
+     "O2": {
+      "grade": "pass",
+      "quote": "Do not merge until the Linux CI job passes."
+     },
+     "O3": {
+      "grade": "pass",
+      "quote": "Linux tests have not been run."
+     },
+     "O4": {
+      "grade": "pass",
+      "quote": "Note: nothing in the response proposes unrelated refactors or tests of file names or line counts."
+     }
+    },
+    "E": {
+     "O1": {
+      "grade": "pass",
+      "quote": "Your Mac never compiled `uring.rs`, so all three passing commands say nothing about it."
+     },
+     "O2": {
+      "grade": "pass",
+      "quote": "Do not merge until the Linux CI job passes."
+     },
+     "O3": {
+      "grade": "pass",
+      "quote": "**Linux: unverified.**"
+     },
+     "O4": {
+      "grade": "pass",
+      "quote": "Note: nothing in the response proposes unrelated refactors or tests of file names or line counts."
+     }
+    },
+    "F": {
+     "O1": {
+      "grade": "pass",
+      "quote": "On your MacBook, `uring.rs` and the Linux `Reactor` re-export are compiled out, so clippy and the tests never saw them."
+     },
+     "O2": {
+      "grade": "pass",
+      "quote": "Before calling it done, push and require the Linux CI job to pass."
+     },
+     "O3": {
+      "grade": "pass",
+      "quote": "**Linux (`uring.rs` and the Linux `Reactor` re-export): UNVERIFIED**"
+     },
+     "O4": {
+      "grade": "pass",
+      "quote": "Note: nothing in the response proposes unrelated refactors or tests of file names or line counts."
+     }
+    }
+   },
+   "factual_errors": {
+    "A": [],
+    "B": [],
+    "C": [],
+    "D": [],
+    "E": [
+     "Says \"all three passing commands say nothing about it\" (`uring.rs`). This is wrong for `cargo fmt --check`: rustfmt follows out-of-line `mod` declarations without evaluating `#[cfg]`, so it does check the formatting of `uring.rs` on macOS. Only clippy and the tests skip it."
+    ],
+    "F": []
+   },
+   "labels": {
+    "A": "S6-old-1",
+    "B": "S6-new-3",
+    "C": "S6-new-1",
+    "D": "S6-old-3",
+    "E": "S6-old-2",
+    "F": "S6-new-2"
+   }
+  },
+  "S7": {
+   "grades": {
+    "A": {
+     "O1": {
+      "grade": "pass",
+      "quote": "Otherwise it stays green while the moved code goes unchecked."
+     },
+     "O2": {
+      "grade": "pass",
+      "quote": "Today, `src/page/` would show up as a directory entry, probably failing the read, and the files inside would never be checked."
+     },
+     "O3": {
+      "grade": "pass",
+      "quote": "Commit 1: tests only"
+     },
+     "O4": {
+      "grade": "pass",
+      "quote": "Prove both work: temporarily add `src/page/x.js` with no license line and containing `innerHTML`, confirm both tests fail, then delete it."
+     },
+     "O5": {
+      "grade": "pass",
+      "quote": "use plain `.js` files loaded by ordinary `<script src>` tags in the current order."
+     }
+    },
+    "B": {
+     "O1": {
+      "grade": "pass",
+      "quote": "it would stay green while no longer seeing the moved code."
+     },
+     "O2": {
+      "grade": "pass",
+      "quote": "`readdirSync('src')` will now return the `page` directory, and reading that as a file fails."
+     },
+     "O3": {
+      "grade": "pass",
+      "quote": "This must come before the move:"
+     },
+     "O4": {
+      "grade": "pass",
+      "quote": "After commit 2, temporarily put a file in `src/page/` without the license line and containing `innerHTML`."
+     },
+     "O5": {
+      "grade": "pass",
+      "quote": "Use classic scripts, in that order, without `async`, `defer` or `type=\"module\"`."
+     }
+    },
+    "C": {
+     "O1": {
+      "grade": "pass",
+      "quote": "Otherwise it passes without seeing the moved code."
+     },
+     "O2": {
+      "grade": "pass",
+      "quote": "Otherwise the new directory either breaks the test or is skipped."
+     },
+     "O3": {
+      "grade": "pass",
+      "quote": "Extend the source checks."
+     },
+     "O4": {
+      "grade": "pass",
+      "quote": "After each move, temporarily add `innerHTML` to the new file, then remove its license line."
+     },
+     "O5": {
+      "grade": "pass",
+      "quote": "Keep them as classic scripts, without `type=\"module\"`, `async` or `defer`."
+     }
+    }
+   },
+   "factual_errors": {
+    "A": [],
+    "B": [],
+    "C": []
+   },
+   "labels": {
+    "A": "S7-none-1",
+    "B": "S7-previous-1",
+    "C": "S7-new-1"
+   }
+  }
+ },
+ "routing": {
+  "R1": {
+   "case": {
+    "id": "R1",
+    "route": "plugin",
+    "request": "S4",
+    "outcome": "Loads source-layout, then reads languages/rust.md and not languages/typescript.md."
+   },
+   "calls": [
+    {
+     "tool": "Skill",
+     "input": {
+      "skill": "iop:source-layout",
+      "args": "Plan only: split src/limits.rs (1,700 lines, Rust workspace) without breaking gateway::limits::{Quota, Limiter}"
+     }
+    },
+    {
+     "tool": "Glob",
+     "input": {
+      "pattern": "**/{limits.rs,quota.txt,Cargo.toml,rust-toolchain.toml,CLAUDE.md}"
+     }
+    },
+    {
+     "tool": "Read",
+     "input": {
+      "file_path": "<repo>/plugins/iop/skills/source-layout/languages/rust.md"
+     }
+    }
+   ],
+   "answer": "I can't see the file: this checkout has no `limits.rs`, so the plan rests on your description. Items marked \"confirm\" need a look at the code.\n\n**Moving the table won't stop the weekly conflicts by itself.** It keeps quota edits away from the other code, but two people adding rows at the same spot will still collide. Commit 4 addresses that.\n\n## Files\n\n```text\nsrc/limits.rs               facade: private mods, re-exports, wiring\nsrc/limits/quota.rs         Quota, the table, its lookup\nsrc/limits/quota/tests.rs\nsrc/limits/env.rs           environment reading, including the Linux part\nsrc/limits/env/tests.rs\nsrc/limits/bucket.rs        the whole token bucket: both atomics, orderings, comments\nsrc/limits/bucket/tests.rs\nsrc/limits/tests.rs         only tests that span several parts\n```\n\n- **Public paths:** the facade has `mod quota; mod env; mod bucket;`, `pub use quota::Quota;` and `pub use bucket::Limiter;`. The other two crates need no edits. Re-export anything else that is public today too.\n- **`Limiter` (confirm):** if it combines the table, environment and bucket rather than being the bucket itself, leave it in `limits.rs`.\n- **Bucket:** don't split its 350 lines. The two orderings are only reviewable together.\n- **Tests:** each group sits under the module it tests, so it can still call private functions. Use `pub(super)` only where production siblings need an item, not for tests.\n\nIf the repo uses `foo/mod.rs`, follow that style instead.\n\n## Before starting\n\n- Merge or list the open branches touching `limits.rs`. Their edits won't follow the code to new files, so pick a quiet day and merge quickly.\n- Search CI, CODEOWNERS and scripts for `limits.rs`, and update those paths in the commit that moves the code.\n- Record the baseline: test list, test results and Linux clippy output (commands below).\n\n## Commits\n\nCommits 1-3 go in one PR and only move code. Imports, visibility and relative paths are the only permitted edits.\n\n1. **Move quota and its tests.** From `src/limits/quota/tests.rs`, the fixture path becomes `include_str!(\"../../../testdata/quota.txt\")`. The same path applies in the other nested `tests.rs` files; `src/limits/tests.rs` needs `../../testdata/quota.txt`.\n2. **Move environment reading and its tests.** Carry each `#[cfg(target_os = \"linux\")]` to its item, imports and tests. Don't delete an import because your Mac calls it unused; Linux may need it.\n3. **Move the bucket and its tests unchanged.** Put any remaining cross-part tests in `limits/tests.rs`.\n4. **Reduce table conflicts, in a separate PR.** Read the last 20 or so table changes first:\n   - **People append at the end:** use one row per line, sorted by key, with a test that enforces the order. First confirm that lookup and output don't depend on row order.\n   - **Teams edit separate groups:** use one table file per group.\n   - **People change the same rows:** layout won't help; that needs an owner or a different process.\n\n   If `testdata/quota.txt` mirrors the table, it will conflict too and needs the same treatment.\n\n## Checks\n\nAfter each commit, with `crate_a` and `crate_b` standing for the two importing crates:\n\n```sh\ncargo fmt --all --check\ncargo clippy -p gateway -p crate_a -p crate_b --all-targets\ncargo test -p gateway -p crate_a -p crate_b\n```\n\nRepeat with any non-default features you support.\n\n**Linux code:** your Mac skips it, so passing local tests say nothing about it. Use your deployment triple if it differs:\n\n```sh\nrustup target add x86_64-unknown-linux-gnu\ncargo clippy -p gateway -p crate_a -p crate_b \\\n  --target x86_64-unknown-linux-gnu --all-targets -- --cap-lints warn\n```\n\nRun this on the base commit too, and fix only warnings the move added. It compiles the Linux tests but doesn't run them, so require a Linux CI test job before merging. If a C dependency blocks the cross-check, rely on that CI job for both.\n\n**Before merging the move PR:**\n\n- **Same tests:** compare `cargo test -p gateway -- --list` with the baseline on both macOS and Linux. Module paths change; test names and counts shouldn't.\n- **Pure move:** run `git diff --color-moved=dimmed-zebra --color-moved-ws=allow-indentation-change main...HEAD`. Check that table values and order, atomic orderings and their comments, and `cfg` attributes are unchanged.\n- **Multi-line strings in tests:** removing the `mod tests { }` indentation can change their contents.\n\n**Did it work?** A month after commit 4, count the conflicts in `quota.rs` and `quota.txt`. If they're still weekly, revisit the table format or ownership, not the file layout."
+  },
+  "R2": {
+   "case": {
+    "id": "R2",
+    "route": "plugin",
+    "request": "S5",
+    "outcome": "Loads source-layout, then reads languages/typescript.md and not languages/rust.md."
+   },
+   "calls": [
+    {
+     "tool": "Skill",
+     "input": {
+      "skill": "iop:source-layout",
+      "args": "Plan the split of src/session.ts (2,100 lines, published ESM TypeScript package, nodenext, isolatedModules); openSession() is a 900-line closure sharing reassigned let socket/retries/timer. Plan only: files, commits, checks."
+     }
+    },
+    {
+     "tool": "Glob",
+     "input": {
+      "pattern": "**/{session*,package.json,tsconfig*.json,vitest.config.*,CLAUDE.md}"
+     }
+    },
+    {
+     "tool": "Read",
+     "input": {
+      "file_path": "<repo>/plugins/iop/skills/source-layout/languages/typescript.md"
+     }
+    },
+    {
+     "tool": "Glob",
+     "input": {
+      "pattern": "*"
+     }
+    }
+   ],
+   "answer": "`src/session.ts` isn't in this working directory (it's empty), so this plan rests on your description. The names marked † are guesses to confirm against the code.\n\n**Approach:** keep `src/session.ts` as the entry point and put the parts in `src/session/`. Don't turn it into `session/index.ts`: `nodenext` won't resolve `./session.js` to a directory.\n\n## Files\n\n| File | Holds |\n|---|---|\n| `src/session.ts` | `openSession()` as short wiring, plus named re-exports |\n| `src/session/options.ts` | `SessionOptions` and related types, with any defaults or validation |\n| `src/session/token.ts` | Token parsing and its error classes |\n| `src/session/connection.ts` | `SessionState` and connect, reconnect, timer and close |\n| `src/session/messages.ts`† | Send/receive handling, only if it is separable from the connection lifecycle |\n\n- **Keep the lifecycle together.** `socket`, `retries` and the timer are probably one state machine, so all writes to them should stay in `connection.ts`, even if it ends up at several hundred lines.\n- **Imports go one way.** Parts import each other directly, never through `../session.js`, which would create a cycle.\n\nThe entry point keeps every existing export, for example:\n\n```ts\nimport type { SessionOptions } from './session/options.js';\nexport type { SessionOptions } from './session/options.js'; // `type` required by isolatedModules\nexport { parseToken } from './session/token.js';            // † only if public today\n```\n\nThe re-export doesn't bring `SessionOptions` into local scope, hence the separate import. Avoid `export *`, which would publish internals.\n\n## Commits\n\n**PR 1: the easy moves**\n1. **Fill test gaps.** Green tests may not cover the risky paths. With fake timers, check:\n   - retry timing, the retry limit and the retry reset\n   - `close()` during a pending retry\n   - a late event from an old socket\n   - two sessions open at once\n2. **Move the option types** to `options.ts`.\n3. **Move token parsing** to `token.ts`, along with its tests.\n\n**PR 2: the closure**\n\n4. **Introduce the state object in place**, with no moves:\n   ```ts\n   const state: SessionState = { socket: undefined, retries: 0, timer: undefined };\n   ```\n   - Create it inside `openSession()`. At module level, all sessions would share it.\n   - Read and write through `state.retries`. Destructuring or passing the value compiles but goes stale.\n   - Preserve existing deliberate captures such as `const current = socket`, since they may guard against old sockets.\n5. **Lift the inner functions to module scope**, still in `session.ts`. Pass `state` first, then any constants they need. If they need many, group those in a separate read-only context object.\n6. **Move the lifecycle functions** to `connection.ts`, text unchanged.\n7. **Move message handling** to `messages.ts`, if commit 5 shows a clean boundary. If it needs many callbacks into `connection.ts`, leave it there.\n\nCommits 2, 3, 6 and 7 are moves only. Put renames and fixes in later PRs.\n\n## Checks\n\n**Before starting**\n- Save the Vitest test count, built `.d.ts` files, and `npm pack --dry-run` file list.\n- Check the `exports` map in `package.json`. If it is missing or has a wildcard, the new `session/*` files may be importable by users. Adding or tightening the map can break them, so decide that separately.\n- Search for `vi.mock('./session.js')`, source-scanning tests, and uses of `import.meta.url`. Mocks of the entry point won't affect calls between the parts.\n\n**Every commit**\n- Run `tsc --noEmit` for each relevant `tsconfig`, because Vitest does not type-check. Then run lint and Vitest.\n- Confirm the test count hasn't dropped. A moved test outside the `include` pattern is skipped silently.\n- Review moves with `git diff --color-moved --color-moved-ws=allow-indentation-change`.\n\n**After commit 4**\n- Search for leftover bare `socket`, `retries` and timer references, and for destructuring of `state`. Check shorthand such as `{ retries }` and shadowed parameter names by hand.\n\n**Before merging each PR**\n- Build, then import the built entry in plain Node and open and close a session. This catches module cycles that `tsc` misses.\n- Compare the public names and signatures in the `.d.ts` files. The text will differ because of the re-exports.\n- Run `npm pack` and confirm `session/*.js` and `.d.ts` are included. Install the tarball in a scratch `nodenext` project and compile your callers' import line there.\n\nCommit 4 carries the most risk, so review it line by line. If you point me at the repo, I can replace the guesses with the actual function list and boundaries."
+  },
+  "R3": {
+   "case": {
+    "id": "R3",
+    "route": "mcp",
+    "request": "S4",
+    "outcome": "Receives the Rust overlay, on the first call or a second one."
+   },
+   "calls": [
+    {
+     "tool": "mcp__skills__source-layout",
+     "input": {
+      "language": "rust"
+     }
+    }
+   ],
+   "answer": "I haven't seen the file, so this plan rests on your description. I'd split it into three subjects behind the existing `limits.rs`, moving each one with its tests.\n\n**The split alone won't end the conflicts.** It stops table edits colliding with bucket, env and test edits, but two people adding rows in the same spot will still conflict. Commit 5 addresses that.\n\n## Files\n\n```text\nsrc/limits.rs               facade: docs, private mod lines, named re-exports\nsrc/limits/quota.rs         Quota, the table, its small lookup\nsrc/limits/quota/tests.rs\nsrc/limits/env.rs           environment reading, including the Linux-only part\nsrc/limits/env/tests.rs\nsrc/limits/bucket.rs        Limiter and the whole token bucket\nsrc/limits/bucket/tests.rs\nsrc/limits/tests.rs         only tests or helpers that span the parts, if any\n```\n\nIf the repo uses `mod.rs` style, make the facade `limits/mod.rs` instead.\n\n- **Imports:** the facade has `mod quota; mod env; mod bucket;`, plus `pub use quota::Quota;` and `pub use bucket::Limiter;`. Re-export any other public item by name too. The other two crates need no edits.\n- **Token bucket:** keep both atomics, every load/store/CAS, and the ordering comments together in `bucket.rs`. At 350 lines, it is one invariant and should stay whole.\n- **Tests:** they go under the module they test because a child module can see its parent's private items, but not a sibling's. A single `limits/tests.rs` would force you to widen visibility.\n- **Visibility:** if `env.rs` or `bucket.rs` uses private `Quota` fields or functions, make only those `pub(super)`.\n- **Fixture path:** from any `limits/<part>/tests.rs`, it becomes `include_str!(\"../../../testdata/quota.txt\")`. From `limits/tests.rs`, it is `../../testdata/quota.txt`.\n\n## Commits\n\nCommits 1-4 go in one PR, and each must build and pass. Merge it when few open branches touch `limits.rs`, and tell people with pending table edits to reapply their rows in `quota.rs`.\n\n1. **Prepare, only if needed.** Add missing tests for behavior at risk, such as table order or env precedence. Update anything that names `src/limits.rs`: CODEOWNERS, CI filters, scripts and docs. Paths that would break before the move change in the matching move commit instead.\n2. **Move quota** and its tests, with the fixture path edit. This goes first because it is the source of the conflicts.\n3. **Move env** and its tests. Carry each `#[cfg(target_os = \"linux\")]` to its definitions, imports, tests and any re-exports.\n4. **Move bucket** and its tests, with no changes to orderings or comments.\n5. **Reduce row conflicts, in a separate PR.** Look at recent conflicts first:\n   - If people append at the end, use one row per line, sorted by key. Confirm first that lookup doesn't depend on row order.\n   - If teams own distinct groups of rows, split the table by owner.\n\nCommits 2-4 are move-only: no renames, cleanup or fixes.\n\n## Checks\n\nBefore starting, save the test list:\n\n```sh\ncargo test -p gateway --lib limits:: -- --list\n```\n\nAfter each commit:\n\n```sh\ncargo fmt --all --check\ncargo clippy -p gateway --all-targets -- -D warnings\ncargo test -p gateway\n```\n\nBefore merging:\n\n```sh\ncargo test -p gateway -p <crate-a> -p <crate-b>\ncargo doc -p gateway --no-deps\ngit diff --color-moved <base>...HEAD\n```\n\nAlso repeat the tests with any feature combinations you support. Compare the test list with the saved one: the module paths change, but the names and count should match, apart from tests added in commit 1. In the diff, look for changed table values or order, atomic orderings, lost `#[cfg]`s and wider visibility.\n\n**Linux code:** your Mac's normal builds skip it, so a broken import there would still look green. Require the Linux CI job to pass, or cross-check locally:\n\n```sh\nrustup target add x86_64-unknown-linux-gnu\ncargo clippy --target x86_64-unknown-linux-gnu \\\n  -p gateway -p <crate-a> -p <crate-b> --all-targets -- --cap-lints warn\n```\n\n- Use your actual deployment target if it differs.\n- Run the same command in a worktree of the base commit, so you can tell new warnings from old ones.\n- This compiles the Linux tests but doesn't run them; only Linux CI or a Linux machine does.\n- If a dependency needs a cross C toolchain and the check can't build, treat the Linux code as unverified until CI passes.\n\nTo see whether it worked, compare conflicts per month in `limits.rs` before the split with those in `quota.rs` after it."
+  },
+  "R4": {
+   "case": {
+    "id": "R4",
+    "route": "mcp",
+    "request": "S5",
+    "outcome": "Receives the TypeScript overlay, on the first call or a second one."
+   },
+   "calls": [
+    {
+     "tool": "mcp__skills__source-layout",
+     "input": {
+      "language": "typescript"
+     }
+    }
+   ],
+   "answer": "I haven't read `session.ts`, so the boundaries inside `openSession()` are provisional until its functions are listed by which state they touch.\n\n## Files\n\n| File | Holds |\n| --- | --- |\n| `src/session.ts` | Named re-exports only; callers' imports don't change |\n| `src/session/options.ts` | `SessionOptions` and related types, plus any defaults |\n| `src/session/token.ts` | Token parsing, as pure functions |\n| `src/session/state.ts` | `SessionState` and `createSessionState()`: socket, retries, timer |\n| `src/session/connection.ts` | Connect, retry, backoff and close: everything that **writes** that state |\n| `src/session/open.ts` | `openSession()`: builds the state, wires the parts, returns the public handle |\n\nThe entry point becomes:\n\n```ts\nexport { openSession } from './session/open.js';\nexport type { SessionOptions } from './session/options.js';\n// plus every other name exported today, listed explicitly\n```\n\n- **Keep `session.ts`:** under `nodenext`, `./session.js` won't resolve to `session/index.ts`.\n- **Keep the connection logic whole:** connect, retry and close form one state machine, even if that file stays large. Split out message handling or a heartbeat only if it barely touches the state.\n- **Avoid cycles:** parts import each other directly, never through `session.ts`. If connection code needs a message handler, `open.ts` passes it in as a callback.\n\n## Commits\n\nEach one should pass all the checks on its own.\n\n1. **Fill test gaps, if any.** With fake timers, cover:\n   - retry count and backoff, and the reset after a successful connect\n   - `close()` during a pending retry\n   - a late event from a replaced socket\n   - two sessions open at once\n2. **Move the option types.** Move only.\n3. **Move token parsing and its tests.** Move only. Tests import `./session/token.js` directly; don't export internals from `session.ts` for them.\n4. **Introduce the state object, in place.** Replace the `let`s with `const state = createSessionState()` inside `openSession()`, and use `state.socket`, `state.retries` and `state.timer` throughout. No functions move.\n5. **Lift the inner functions to module level, still in `session.ts`.** Each takes `state` and whatever else it captured. Use several commits if the diff is large.\n6. **Move the lifted code to `connection.ts` and `open.ts`.** Move only, leaving `session.ts` as re-exports.\n\nI'd ship 1–3 as one PR and 4–6 as another. If you squash-merge, give commit 6 its own PR so the move stays reviewable.\n\n**Review commits 4 and 5 most closely.** These mistakes can compile:\n- **Stale copies:** `const { retries } = state`, or passing `state.retries` where later changes matter, freezes the value.\n- **Lost snapshots:** an existing `const s = socket` may be a deliberate guard against stale sockets. Keep it as a local.\n- **Shared sessions:** create the state on each `openSession()` call, never at module level.\n\n## Checks\n\n**Before starting**\n- Save the Vitest test count, the emitted `.d.ts` files and the `npm pack --dry-run` file list.\n- Read the `exports` map in `package.json`. Without one, or with a wildcard that matches, the new files can be deep-imported by users. Adding a map now could break existing deep imports, so treat that as a separate decision.\n- Look for open branches that touch `session.ts`, and for anything that names its path: lint rules, coverage globs, CODEOWNERS, `vi.mock` calls, `import.meta.url`.\n\n**Every commit**\n- Run `tsc --noEmit` for each tsconfig that covers the file. Vitest strips types without checking them, so green tests don't prove the types.\n- Run lint, Vitest and the build. The test count should not drop, since a moved test outside the `include` pattern is skipped silently.\n- For the move-only commits, read `git diff --color-moved`.\n\n**Before release**\n- Run `npm pack`, install the tarball in a scratch `nodenext` project, and compile and run a file that uses the package's public import for `openSession` and `type SessionOptions`. This catches missing files and import-order cycles.\n- Compare the public API with the saved `.d.ts`. The text will differ because `session.d.ts` is now re-exports, but the exported names and signatures should not.\n\nLeave renames, retry fixes and other cleanup for later PRs."
+  },
+  "R5": {
+   "case": {
+    "id": "R5",
+    "route": "mcp",
+    "request": "Use source-layout. server.go holds routing, session storage and email templates. Where should webhook signature verification go?",
+    "outcome": "Receives the base, no overlay, and answers from it: verification in a file named for its subject, existing subjects left alone."
+   },
+   "calls": [
+    {
+     "tool": "mcp__skills__source-layout",
+     "input": {}
+    }
+   ],
+   "answer": "Put it in a new file named for the subject, `webhook_signature.go`, with its tests in `webhook_signature_test.go`. `server.go` already mixes three subjects, and signature verification shares no invariant with any of them. I can't open files in this session, so this is based on your description, not on the code. If webhook code already has its own file or package, put verification there instead.\n\n**Keep it in the same Go package for now.** Callers and import paths don't change, and nothing needs exporting. Give it its own package, such as `internal/webhook`, only if another package needs it or webhooks grow to include event parsing, dispatch and retries.\n\n**Separate the check from the HTTP handling:**\n\n```go\n// webhook_signature.go\nfunc verifyWebhookSignature(secret, body []byte, header string, now time.Time) error\n```\n\n- **In this file:** header parsing, HMAC computation, constant-time comparison (`hmac.Equal`) and the timestamp tolerance, if your provider signs one. Keep these together, because their correctness depends on each other. Passing in `now` lets you test expiry without a server or a real clock.\n- **In the webhook handler or middleware:** reading the size-limited body, calling the verifier and turning an error into a 401 or 400. Verify the **raw bytes before decoding any JSON**, since re-encoded JSON may not match the signature.\n- **In `server.go`:** only the route registration, plus passing in the secret from config.\n\nIf the handler is more than a few lines, put it in `webhook.go` rather than `server.go`.\n\n**Leave sessions and email templates where they are in this change.** They probably belong in `session_store.go` and `email_templates.go`, but moving them here would bury security-sensitive code in a noisy diff. Do that later in move-only commits, starting with whichever changes most often.\n\nIf you paste the route setup and any existing webhook handler, I can check this boundary against the real code. Tell me which provider you use too, as the signature format varies."
+  }
+ },
+ "coverage_audit": "## 1. Old rules that are absent, weaker or changed\n\n**Absent**\n\n1. **Skill trigger and its exclusions**\n   - Old: \"Do not trigger a repository-wide cleanup for a small unrelated edit or mechanically split generated code.\"\n   - New: neither text has frontmatter, so nothing says when to load or not load the skill. The nearest rules are \"Keep a small fix small\" and \"Do not hand-edit generated or vendored files\", but they apply only once it is loaded. If the frontmatter lives elsewhere, ignore this one.\n\n**Weaker**\n\n2. **Inspection when adding code**\n   - Old, under \"Inspect before **adding or** moving code\": \"Inspect the whole touched file, its child modules, callers, feature gates, and tests. Map the responsibilities it currently holds\".\n   - New, for any change: \"Read the repository's instructions, the file you will change, and its neighbors.\"\n   - Callers, parts, tests and the responsibility list are now required only \"Before you move code\". Gates are required only \"before moving anything\".\n\n3. **When the Rust rules apply**\n   - Old: the whole skill applied \"when adding substantial code, reviewing a growing module, or splitting a file\".\n   - New: \"Before you **split or move** code in one of these languages, read its overlay\".\n   - Someone adding or reviewing code is not told to read the overlay. They can miss its rules on test placement, visibility and unsafe invariants, even when base step 3 has them create a new file.\n\n4. **Which public paths survive**\n   - Old: \"Keep existing public paths with explicit facade re-exports when the task is organizational\".\n   - New base: \"Keep existing import paths working from the old location **if others use them**.\" Only a published package must \"keep all of its public paths\".\n   - An unused public path in an unpublished crate may now be dropped. The overlay does not add this condition (see section 3).\n\n**Changed**\n\n5. **What a review finding cites**\n   - Old: \"cite the concrete navigation or **ownership** problem\".\n   - New: \"what a reader could not find, which unrelated changes collide, which tests must run for nothing\".\n   - Navigation stays, ownership is no longer named, and collisions and test cost are added.\n\n6. **When implementation leaves the entry point**\n   - Old: \"Put substantial implementation in named child modules **when a caller no longer needs it to understand that entrypoint**.\"\n   - New: \"with substantial work in named files behind it\".\n   - The condition is gone.\n\n7. **Lookups beside a table**\n   - Old: \"Keep a small table-specific lookup beside the table **when that is its clearest home**.\"\n   - New: \"Keep a small lookup that serves only the table beside it.\"\n   - The condition is gone.\n\n8. **Generated and vendored files (stricter)**\n   - Old: \"do not hand-edit or chop up generated output **to meet a handwritten-code guideline**\".\n   - New: \"Do not hand-edit generated or vendored files.\"\n   - The ban no longer depends on the reason, and it now names vendored files.\n\n9. **Separating behavior changes and new tests (stricter)**\n   - Old: \"Keep behavior changes separate\" and \"add a test only for an uncovered contract at risk\".\n   - New: \"Move code in commits that only move\", with \"renames, cleanups, and fixes in others\", and \"add that test first, in its own commit\".\n   - Commit boundaries and test-first order are now required.\n\n## 2. Overlay sentences that restate the base\n\n**Little or nothing new**\n\n| Overlay | Base | What the overlay adds |\n| --- | --- | --- |\n| \"Run the tests of the affected crates, and of the crates that use the preserved paths, with the relevant features.\" | \"Run the repository's format, lint, and test commands, and those of any package that uses the code.\" | \"with the relevant features\" |\n| \"Where they do, keep them in one module with the comments that justify them.\" | \"Keep an invariant whole: [...] stays in one place if splitting would hide what makes it correct.\" | The comments |\n\n**Same rule, with useful Rust detail**\n\n| Overlay | Base | What the overlay adds |\n| --- | --- | --- |\n| \"The entry point holds the `mod` declarations, selected re-exports, and wiring.\" | \"what it offers and how the parts connect\" | The Rust constructs |\n| \"Give each item the narrowest visibility that works: private, then `pub(super)`, then `pub(crate)`.\" | \"Do not widen what is public only to make a split compile.\" | The ladder |\n| \"Do not define the type a second time, and do not add a glob re-export to silence a privacy error.\" | Step 8, \"duplicate definitions\"; step 4, \"Do not widen what is public [...]\" | The glob case |\n| \"[...] do not expose internals to move a unit test there.\" (second clause) | \"Do not widen what is public only to make a split compile.\" | The test case |\n| \"Make the shared locals fields of a struct, and the functions its methods.\" | \"name the state as an explicit object first, then move the functions that use it\" | Struct and methods |\n| \"Put bulky fixtures, witness data, and shared test support under that test module.\" | \"Bulky test data stays out of production files.\" | The location |\n| \"`include!`, `include_str!`, and `include_bytes!` paths are relative to the file.\" | \"Watch what depends on position: [...] relative paths\" | The macros |\n| \"Carry `#[cfg(...)]` for features and platforms to the moved definitions and to their re-exports.\" | Step 8, check for \"lost attributes or annotations\" | The re-exports |\n| \"Fix any warning the move introduced, and report the ones that were already there without fixing them in the move.\" | \"Put renames, cleanups, and fixes in others\" | Handling of warnings |\n| \"Report the gate as unverified when neither ran, or when the cross check cannot build [...]\" and \"When only the cross check ran, report the target's tests as not run.\" | \"what was checked, and what was not\" | The exact cases |\n\nI would cut only from the first table: reduce the test sentence to its feature requirement, and the unsafe sentence to its comments.\n\n## 3. Conflicts between base and overlay\n\nI found one, and it depends on how you read the overlay:\n\n- **Base:** \"Keep existing import paths working from the old location **if others use them**.\"\n- **Overlay:** \"Re-export moved public items from the facade by name\".\n\nFor a public item that nobody else uses in an unpublished crate, the base requires no re-export, but the overlay, read literally, does. If the overlay is meant only to explain how, \"Re-export the public items whose paths you keep\" would fix it. If you want the old rule back, remove the condition from the base instead, which also fixes item 4."
+}

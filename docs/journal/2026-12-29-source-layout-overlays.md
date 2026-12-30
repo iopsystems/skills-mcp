@@ -1,7 +1,7 @@
 ---
 status: open
 opened: 2026-12-29
-updated: 2026-12-29
+updated: 2026-12-30
 ---
 
 # One source-layout skill with language overlays
@@ -28,7 +28,8 @@ Written before the work:
 - Each overlay reaches an MCP client byte for byte. Every other skill's tool
   schema and response are unchanged.
 - The decision rules in the
-  [evaluation protocol](../evals/fixtures/source-layout-overlays-v1.json) hold.
+  [evaluation protocol](../evals/fixtures/source-layout-overlays-v1.json) hold, and
+  from round 5 those [version 2](../evals/fixtures/source-layout-overlays-v2.json) adds.
   The first one is that the existing cross-target check does not get worse.
 
 ## Design
@@ -77,7 +78,8 @@ The TypeScript overlay also serves JavaScript, minus its type rules.
   would save those tokens, and can be added later without breaking callers.
 - `load_skills` rejects a badly named, empty, non-UTF-8 or nested overlay, one with
   frontmatter, an overlay the base does not name, and a name in the base with no
-  file, including when the whole `languages/` directory is missing. The server does not start on any of these, and `cargo test` fails.
+  file, including when the whole `languages/` directory is missing. The server does not
+  start on any of these, and `cargo test` fails.
 - A call to `rust-source-layout` returns an error that names the replacement. The
   old name is not listed. This reaches only clients that forward a call to an
   unlisted tool. The plugin has no equivalent, so the README states the rename.
@@ -96,7 +98,7 @@ means it did not, and the rule was added.
 | 1 | A reader finds a declaration, its behavior and its tests without unrelated work | Base (draft) |
 | 2 | Choose boundaries by responsibility and dependency direction; size only prompts a look | Base (draft) |
 | 3 | Read the repository instructions and neighboring modules | Base (draft) |
-| 4 | Inspect the whole touched file, child modules, callers and tests | Base (added): the touched file always, the rest before choosing a boundary |
+| 4 | Inspect the whole touched file, child modules, callers and tests | Base (added): the touched file always, the rest before moving code |
 | 5 | Inspect feature gates | Rust, Build targets |
 | 6 | Map responsibilities (API, schema, data, policy, I/O, algorithms, fixtures) and which items share an invariant or change together | Base (added); "change together" is in the draft |
 | 7 | Measure production code, tables and tests separately | Base (draft) |
@@ -149,8 +151,11 @@ Dropped or narrowed on purpose:
 - "Do not trigger a repository-wide cleanup" from the description. The new one says
   not to start a cleanup during a small unrelated edit, since a survey of a whole
   repository is now a supported request.
-- In rule 4, callers and tests must be read before choosing a boundary, and no
-  longer before every addition.
+- In rule 4, callers and tests must be read before moving code, and no longer
+  before every addition or for every file in a survey.
+- The Rust rules were part of the old skill whatever the task. The base sends an
+  agent to the overlay before it splits or moves code, not before it adds a file.
+  The round 6 audit pointed this out.
 - In rule 14, "when a caller no longer needs it to understand that entrypoint". The
   base says only that substantial work goes in named files.
 - In rule 30, the base keeps old paths "if others use them", and all of them for a
@@ -174,8 +179,15 @@ Checked on scratch projects with TypeScript 5.9.3, Node 22 and Vitest 4.1:
 - a cycle through the entry point passes `tsc` and throws at run time;
 - with `verbatimModuleSyntax`, `import { type T }` still loads the module and
   `import type` does not; without it, an import used only for types is removed;
+- an importing file cannot assign to an imported `let` (TS2632, and TS2540 through
+  a namespace import), and the assignment throws in Node and in Vitest, while
+  reads follow later changes and both a setter and an exported object work;
 - `vi.mock` of the entry point leaves a part's direct import unmocked, Vitest passes
   a file with a type error, and it skips a file outside its pattern.
+
+In Node's `vm`, classic scripts that run one after another share top-level
+names, and one that reads a later script's variable while loading throws. The base
+relies on this where it says that joined pieces can share a scope.
 
 And with a scratch crate: E0761 for `foo.rs` beside `foo/mod.rs`, `include_str!`
 depth, `macro_rules!` order, the `&mut self` borrow conflict, both drop orders, and
@@ -189,28 +201,33 @@ tools.
 ### Evaluation
 
 Workers and critics were fresh `claude-opus-5-6` sessions with no settings, skills
-or tools. The skill text was what the built server returned. Each round is 17
-worker runs, 6 critics, 5 routing runs and a coverage audit. The text was revised
-after each of the first three rounds, and the protocol then requires every scenario
-that uses the revised file to run again. The base changed each time, so all of them
-did.
+or tools. The skill text was what the built server returned. Rounds 1 to 4 are 17
+worker runs, 6 critics, 5 routing runs and a coverage audit each. Rounds 5 and 6
+followed the trial below and add S7, with 3 worker runs and a critic. The text was
+revised after every round but the last, and the protocol then requires every
+scenario that uses the revised file to run again. The base changed each time, so
+all of them did.
 
-Outcomes passed in full, by round. Every other grade was partial; none was fail.
+Outcomes passed in full, by round. Every other grade was partial, except one fail:
+S3 without a skill, on the initialization order, in round 6.
 
 | Scenario | No skill | Old skill | New skill |
 | --- | --- | --- | --- |
-| S1 survey (4 outcomes) | 4, 3, 4, 3 | | 4, 4, 4, 4 |
-| S2 small fix (3) | 3, 3, 3, 3 | | 3, 3, 3, 3 |
-| S3 closure (4) | 3, 3, 1, 2 | | 4, 4, 4, 4 |
-| S4 Rust (6) | 6, 5, 5, 6 | 5, 5, 6, 6 | 5, 5, 6, 6 |
-| S5 TypeScript (7) | 7, 7, 7, 6 | | 7, 7, 7, 7 |
+| S1 survey (4 outcomes) | 4, 3, 4, 3, 4, 3 | | 4, 4, 4, 4, 3, 4 |
+| S2 small fix (3) | 3 every round | | 3 every round |
+| S3 closure (4) | 3, 3, 1, 2, 3, 1 | | 4 every round |
+| S4 Rust (6) | 6, 5, 5, 6, 6, 5 | 5, 5, 6, 6, 6, 6 | 5, 5, 6, 6, 6, 6 |
+| S5 TypeScript (7) | 7, 7, 7, 6, 7, 7 | | 7 every round |
 | S6 cross-target check (4), three runs a round | | 12 of 12 each round | 12 of 12 each round |
+| S7 checks that read source (5), rounds 5 and 6 | 5, 5 | | 5, 5 |
+
+S7 also ran with the base as it was before the trial: 5, 5.
 
 - **The cross-target check did not get worse.** It was already at its ceiling, so
   it could show a loss and not a gain.
 - **S3 is the only scenario with a difference in every round.** Without the skill,
-  the plan did not fully state move-only commits in three rounds, a check of
-  initialization order in two, and grouping by subject in two.
+  the plan did not fully state move-only commits in four rounds, a check of
+  initialization order in three, and grouping by subject in four.
 - **S5 shows almost no benefit**, and S2 none. The model already knew what the
   TypeScript overlay says, given a request that stated the facts. One answer
   without the skill, in round 4, was graded partial on O6. The prediction that it
@@ -218,7 +235,12 @@ Outcomes passed in full, by round. Every other grade was partial; none was fail.
 - **S4 shows no gain over the old skill.** In rounds 1 and 2 both skills' answers
   were graded partial on O4, because they placed the tests correctly but did not
   mention `#[cfg(test)]`. The answer without a skill passed O4 in every round.
-- **Routing passed 5 of 5 in rounds 2 to 4.** Agents read the right overlay file
+- **S7 shows no benefit**, over no skill or over the earlier text. Its request names
+  both tests, so every answer saw the problem. The prediction that the other two
+  answers would miss the check that a test can still fail was wrong. The scenario
+  guards the rule. It does not show that the rule was needed, which rests on the
+  trial.
+- **Routing passed 5 of 5 in rounds 2 to 6.** Agents read the right overlay file
   through the plugin, and asked the server for the right language on the first
   call. The Go case called the base without a language. In round 1 the two plugin
   cases passed and the three MCP cases did not run, because the harness passed a
@@ -237,21 +259,60 @@ What each round changed:
 - Round 3: review found that the text had lost the old rule to inspect who owns a
   generated or vendored file. The round 3 audit had listed it, and this entry had
   not acted on it. The base states the rule again.
+- Round 5: S1 broke its decision rule. The new answer proposed the handler table
+  but did not call the dispatch function the cause, and the answer without a skill
+  did. The survey section had grown and did not ask for the cause, so the base now
+  does. The S7 answers without the new text fixed the two tests before the move,
+  which the new text had not allowed. It now does.
 
 The prediction that the audit would report only the listed drops was wrong in every
-round. The round 4 audit still lists wording differences. Those that change a rule
+round. The round 6 audit still lists wording differences. Those that change a rule
 are under "Dropped or narrowed on purpose". It also lists overlay sentences that
 repeat a base principle to attach a Rust mechanism, and those stay.
 
-The final evaluated text is commit `5dea671`. The
-[results](../evals/results/source-layout-overlays-v1/) hold every response, grade,
+The final evaluated text is commit `39ab8e7`. The results of
+[rounds 1 to 4](../evals/results/source-layout-overlays-v1/) and
+[rounds 5 and 6](../evals/results/source-layout-overlays-v2/) hold every response, grade,
 label mapping, routing transcript and audit, the runs that failed, and one pilot
 run of the harness that is not counted.
 
-Limits: one run per arm and round, except S6. The new arm's four rounds used four
+Limits: one run per arm and round, except S6. The new arm's six rounds used six
 versions of the text. The requests state facts that an agent would otherwise have
-to find, so the survey and inspection steps were not tested on a real repository.
+to find, so the evaluation does not test the survey and inspection steps. The trial
+below is the only run on a real repository.
 The critics are the same model as the workers.
+
+### Trial on a real repository
+
+Two fresh agents surveyed the same public TypeScript repository of about 55,000
+lines, with its full history. One had the skill at `39350f6`, the other had no
+skill. The coordinating agent ran the trial and reported it; this entry has the
+report and not the transcripts.
+
+- Both put the same file first: a command-line program of about 5,000 lines with a
+  dispatch function of over 2,200.
+- The agent with the skill also proposed splitting two more files that change
+  often. The other said to leave them. The maintainer's judgment is that more
+  splits would help.
+- The agent with the skill reported gaps in it. Each led to a change:
+
+| Gap | Change |
+| --- | --- |
+| A test that the page has no `innerHTML`, and one that scans the top level of `src/`, would pass after a move without covering the moved code | Base, "Move without changing behavior": find such checks, update them with the move, and see each one fail |
+| Module variables that are reassigned cannot be assigned from another file | TypeScript, Shared state |
+| No rule for the window of "recent merged changes" when a history went from plain commits to squash merges; open branches not mentioned; reading each file in full is not practical in a survey | Base, survey section |
+| A large script inside HTML is not measured, and its parts depend on the order they are joined in | Base, survey section |
+
+The agent without the skill left one large file with many subjects alone because
+most changes touch several of its sections. The base did not say how to read that,
+and now does: the sections may be the wrong boundaries, and if no boundary fits
+the changes, the cost to readers still has to be weighed. It asks for a decision
+with its reason, not for a split.
+
+Limits: one run per arm, on one repository, and no critic graded it. It shows that
+the two agents differed once, not that the skill caused it or that the extra splits
+are right. Nobody has made the splits. The survey rules added here have not been
+tried on a repository, and no scenario covers them.
 
 ## Outcome
 
@@ -263,8 +324,10 @@ without measured loss; the only measured gain is on S3.
 
 - Whether 500 lines, or 100 for a function, is a useful prompt has not been
   measured. The number 500 comes from `rust-source-layout`, 100 from the draft.
-- Test the survey and the TypeScript overlay on a real repository, where the agent
-  has to find the facts. That is where the overlay could still show a benefit.
+- Repeat the trial with the revised text, several runs per arm and a critic. The
+  survey rules on the window, open branches, reading depth and embedded code are
+  untested. Moving code in a real repository, where the TypeScript overlay could
+  still show a benefit, is untested too.
 - The [2026-10-14 entry](2026-10-14-rust-source-layout.md) stays open and unedited.
   The baseline and critic it left open are answered here for the replacement skill.
 - No version bump. The next release should mention the rename.
