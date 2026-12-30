@@ -14,7 +14,8 @@ streams.rs                 facade: mod declarations, selected re-exports
 streams/schema.rs          stream and buffer schema types
 streams/hosts.rs           host parsing and environment discovery
 streams/registry.rs        declarations and their small lookups
-streams/tests.rs           unit tests
+streams/registry/tests.rs  unit tests of the registry's private items
+streams/tests.rs           unit tests that span the parts
 streams/tests/witness.rs   large test-only reference data
 ```
 
@@ -22,7 +23,7 @@ This shows separable responsibilities. It is not a required set of files.
 
 ## Public paths
 
-Re-export moved items from the facade by name: with `pub use
+Re-export the moved items that others use from the facade, by name: with `pub use
 schema::StreamSpec;`, callers of `crate::streams::StreamSpec` still compile and
 get the same type. Do not define the type a second time, and do not add a glob
 re-export to silence a privacy error.
@@ -46,13 +47,18 @@ things change:
 
 ## Tests
 
-Move a large unit-test body to `tests.rs` or `tests/` under the module, loaded
-with `#[cfg(test)] mod tests;`. Tests there still reach private items. Small
-tests can stay inline. Put fixtures, witness data, and test support under that
+Move a large unit-test body to `tests.rs` or `tests/` under the module it tests,
+loaded from that module with `#[cfg(test)] mod tests;`. A test module reaches the
+private items of the modules above it, not those of a sibling. After a split,
+tests of `limits/bucket.rs` go in `limits/bucket/tests.rs`: from
+`limits/tests.rs` they no longer compile without wider visibility. Keep small
+tests inline when they remain easy to read. Put fixtures, witness data, and test support under that
 module. The crate-level `tests/` directory is for tests of the public API; do not
 expose internals to move a unit test there.
 
 ## Order and position
+
+After the move, check:
 
 - `include!`, `include_str!`, and `include_bytes!` paths are relative to the
   file. A file one directory deeper needs one more `../`.
@@ -62,19 +68,21 @@ expose internals to move a unit test there.
 
 ## Unsafe code
 
-Keep unsafe accesses, atomic orderings, and the ownership or lifetime rules they
-rely on in one module, with the comments that justify them.
+Unsafe accesses, atomic orderings, and the ownership or lifetime rules they rely
+on often form one invariant. Where they do, keep them in one module with the
+comments that justify them.
 
 ## Build targets
 
-Carry `#[cfg(...)]` for features and platforms to the moved definitions and to
+List the feature and platform gates in the file before moving anything. Carry
+`#[cfg(...)]` for features and platforms to the moved definitions and to
 their re-exports. Check the feature combinations the project supports, not only
 the default.
 
 ## Checks
 
-Run the affected crates' tests with the relevant features, and build the crates
-that use the preserved paths.
+Run the tests of the affected crates, and of the crates that use the preserved
+paths, with the relevant features.
 
 Code gated to a target the host does not compile, such as Linux-only code on a
 macOS host or Windows-only code on Linux, is not checked by host runs. Require

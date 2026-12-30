@@ -36,13 +36,18 @@ questions in "What the language decides" yourself.
 
 ## While writing or reviewing a change
 
-1. Read the repository's instructions and the neighboring files. An explicit
-   project rule wins over this skill.
-2. Put new code where its subject lives before appending it to a file that is
+1. Read the repository's instructions, the file you will change, and its
+   neighbors. An explicit project rule wins over this skill.
+2. Before substantial growth, look at the file's size, with tables and tests
+   counted apart. About 500 lines of handwritten production code, or a function
+   over 100, is a reason to look, not a limit. A short file can mix subjects, and
+   a long table can be clear.
+3. Put new code where its subject lives before appending it to a file that is
    already mixed. If no such place exists, a new file named for the subject is
    better than one more section in the big one.
-3. Keep a small fix small. Record a larger layout problem separately.
-4. In a review, name the concrete cost and propose a boundary: what a reader
+4. Keep a small fix small. Record a larger layout problem separately, unless the
+   requested work needs it solved.
+5. In a review, name the concrete cost and propose a boundary: what a reader
    could not find, which unrelated changes collide, which tests must run for
    nothing. A line count is not a finding.
 
@@ -67,10 +72,6 @@ Then read the numbers together:
 | Two files that always change together | One subject split in two, or a contract to make explicit |
 | Few functions, many lines | Often a table or schema, and may be fine as it is |
 
-About 500 lines of handwritten production code, or a function over 100, is a
-reason to look, not a limit. A short file can mix subjects, and a long table can
-be clear.
-
 Report the files in the order you would take them, with the reason, and name the
 large ones you would leave alone.
 
@@ -87,16 +88,17 @@ data. Note which items share an invariant.
   together. The history shows this better than names do.
 - **Decisions apart from effects:** put pure rules where tests can call them
   without files, processes, or a network.
-- **Tables stay declarative:** move schema definitions, environment discovery,
-  validation, and policy out of a registry or configuration table. A small
-  lookup that serves only the table can stay beside it.
-- **One direction:** shared definitions sit below their users. If a new file
-  needs most of the old one's internals, the parts form a cycle, or it takes a
-  long explanation to say where things live, the boundary is wrong.
+- **Tables stay declarative:** move substantial schema definitions, environment
+  discovery, validation, and policy out of a registry or configuration table.
+  Keep a small lookup that serves only the table beside it.
+- **One direction:** shared definitions sit below their users. If the
+  parts need many imports from each other, form a cycle, or take a long
+  explanation of where things live, reconsider the boundary instead of adding
+  files.
 - **An entry point that reads as a table of contents:** what it offers and how
-  the parts connect, with the work in named files behind it.
-- **Keep an invariant whole:** a protocol, a lock order, a state machine, or a
-  transaction stays in one place if splitting would hide what makes it correct.
+  the parts connect, with substantial work in named files behind it.
+- **Keep an invariant whole:** an algorithm, a protocol, a lock order, a state
+  machine, or a transaction stays in one place if splitting would hide what makes it correct.
   Move its independent adapters and test data out first.
 - **Tests follow the code:** a file's tests should be findable from its name,
   and runnable without the rest of the suite. Bulky test data stays out of
@@ -152,7 +154,8 @@ documentation, the build configuration, and what the repository already does.
 5. Watch what depends on position: import side effects, relative paths, build and
    packaging lists, code owners, coverage and test selection rules, and documents
    that cite a file and line.
-6. Run the repository's checks, and those of any package that uses the code.
+6. Run the repository's format, lint, and test commands, and those of any package
+   that uses the code.
    Passing tests here do not cover those users. If a test already asserts a
    table's order or a fixture's content, use it to check a moved table.
 7. Read the diff with moved lines marked (`git diff --color-moved`) for changed
