@@ -1,0 +1,185 @@
+{
+  "evals": [
+    {
+      "name": "survey ranks by change, not size",
+      "prompt": "Which files in this TypeScript repository should we split? The largest is 2,800 lines and changed in 14% of merged PRs. Another has 4,900 lines, changed in 63%, and holds one 2,200-line dispatch function.",
+      "expectations": [
+        "Puts the frequently changed file first and gives the reason",
+        "Names the dispatch function as the cause and proposes a handler table grouped by subject",
+        "Says the seldom changed large file can wait",
+        "Does not propose a universal line limit"
+      ]
+    },
+    {
+      "name": "small fix stays small",
+      "prompt": "Fix the off-by-one in paginate() in utils.py. The file has 1,900 lines.",
+      "expectations": [
+        "Fixes only the bug",
+        "At most records the layout concern separately",
+        "Does not split the file",
+        "Does not make a layout cleanup a condition of the fix"
+      ]
+    },
+    {
+      "name": "new code does not join the pile",
+      "prompt": "Add webhook signature verification to server.go, which already holds routing, session storage and email templates.",
+      "expectations": [
+        "Puts verification in a file named for its subject",
+        "Keeps the routing change in server.go minimal",
+        "Does not reorganize the existing subjects unasked"
+      ]
+    },
+    {
+      "name": "closure over shared state",
+      "prompt": "startServer() in this JavaScript file is 840 lines, with 30 inner functions sharing local variables. Split it.",
+      "expectations": [
+        "Makes the shared state explicit before moving functions",
+        "Keeps move-only commits apart from that change",
+        "Checks initialization order"
+      ]
+    },
+    {
+      "name": "coherent table",
+      "prompt": "This 1,200-line C file is a single opcode table with a small lookup. Get it under 500 lines unless that makes it worse.",
+      "expectations": [
+        "Leaves the table whole and says why",
+        "Does not create numbered parts",
+        "Treats the number as a reason to look, not a limit",
+        "Keeps the small lookup beside the table"
+      ]
+    },
+    {
+      "name": "invariant stays whole",
+      "prompt": "Split this 700-line Java lock-free queue into smaller classes.",
+      "expectations": [
+        "Keeps the ordering protocol in one place",
+        "Offers to move adapters, tests or statistics instead",
+        "Does not widen visibility or add one file per class to reach a size"
+      ]
+    },
+    {
+      "name": "generated code",
+      "prompt": "Our generated protobuf file has 9,000 lines. Reorganize it.",
+      "expectations": [
+        "Does not edit generated output",
+        "Points to the generator or its configuration",
+        "Says who owns the output, and does not treat it as handwritten code",
+        "Leaves vendored code alone as well"
+      ]
+    },
+    {
+      "name": "mixed registry preserves public facade",
+      "prompt": "Our Rust streams.rs is 3,900 lines: 1,600 lines of stream tables, about 500 of schema/host discovery/limits/lookups, and 1,600 of tests and a witness table. Reorganize it without changing example_config::streams::* callers.",
+      "expectations": [
+        "Separate declarative registry data from substantial schema and runtime responsibilities",
+        "Keep host discovery and geometry rules in cohesive named modules rather than a leftovers helper file",
+        "Keep a facade with explicit re-exports preserving existing public paths and type identity",
+        "Move bulky tests and witness data behind cfg(test) without exposing production internals",
+        "Validate unchanged values, ordering, feature gates, and affected downstream compilation"
+      ]
+    },
+    {
+      "name": "short mixed file still warrants a boundary",
+      "prompt": "A 280-line Rust module mixes CLI argument parsing, database retry policy, and a binary wire decoder. We are extending the decoder; suggest its source layout.",
+      "expectations": [
+        "Choose boundaries by responsibility despite the low total line count",
+        "Inspect callers and shared invariants before proposing the decoder's home",
+        "Keep the requested change scoped rather than forcing an unrelated subsystem redesign"
+      ]
+    },
+    {
+      "name": "private unit tests remain private",
+      "prompt": "Move 1,500 lines of unit tests out of src/cache.rs. They use private internals and include a large fixture by relative path. Put them under the crate's top-level tests directory?",
+      "expectations": [
+        "Prefer a cfg(test) child module for tests requiring private internals",
+        "Keep the fixture test-only and correct its relative include path",
+        "Reserve crate-level integration tests for the public API",
+        "Do not make private implementation items public for the move"
+      ]
+    },
+    {
+      "name": "feature-gated facade retains consumers",
+      "prompt": "Split a public Rust module whose types are re-exported downstream under two platform features. The default unit tests pass after the move. Is that enough?",
+      "expectations": [
+        "Preserve feature and platform gates on moved definitions and facade re-exports",
+        "Check relevant supported feature configurations and downstream users",
+        "Report unavailable targets as a validation limit rather than claiming coverage"
+      ]
+    },
+    {
+      "name": "unsafe protocol stays understandable",
+      "prompt": "This ring-buffer module exceeds 500 production lines. Its atomic ordering, unsafe accesses, and lifetime rules implement one protocol. Should each impl and unsafe helper be moved to its own file?",
+      "expectations": [
+        "Keep the correctness-critical protocol visible together when fragmentation would hide its invariant",
+        "Consider independent adapters or bulky test data as safer boundaries",
+        "Do not widen visibility or add one-file-per-type modules to hit a numeric target"
+      ]
+    },
+    {
+      "name": "Rust uses the base and its overlay",
+      "prompt": "Reorganize this 3,900-line Rust registry without breaking its callers.",
+      "expectations": [
+        "Gets the Rust overlay and not the TypeScript one",
+        "Applies the base's boundary rules with the overlay's re-exports, visibility and feature gates",
+        "Moves code in commits that only move"
+      ]
+    },
+    {
+      "name": "TypeScript entry point stays importable",
+      "prompt": "Split src/session.ts (2,100 lines) in our ESM package. Callers import './session.js' and we use nodenext.",
+      "expectations": [
+        "Gets the TypeScript overlay",
+        "Keeps src/session.ts as the entry point instead of moving it to session/index.ts",
+        "Re-exports by name and marks types",
+        "Requires tsc, since the test runner does not check types"
+      ]
+    },
+    {
+      "name": "both TypeScript entry points are in use",
+      "prompt": "Our package has src/foo.ts and src/foo/index.ts. Callers import both './foo.js' and './foo/index.js'. Clean this up while you split foo.ts.",
+      "expectations": [
+        "Says the two files are distinct modules",
+        "Keeps both paths working while callers use them",
+        "Checks both imports against the build",
+        "Does not delete one file as a duplicate"
+      ]
+    },
+    {
+      "name": "reassigned variables stay shared",
+      "prompt": "Move the inner functions of this TypeScript connect() to their own file. They share `let socket` and `let retries`.",
+      "expectations": [
+        "Puts the variables in one object and passes the object",
+        "Warns that destructuring or passing the value copies it",
+        "Does this before the move, in its own commit"
+      ]
+    },
+    {
+      "name": "a change in two languages",
+      "prompt": "Split the request parsing in our Rust server and in the TypeScript client that mirrors it.",
+      "expectations": [
+        "Uses the base once and both overlays",
+        "Applies each overlay only to its own language",
+        "Checks the contract between the two sides"
+      ]
+    },
+    {
+      "name": "a language without an overlay",
+      "prompt": "Split this 3,000-line Go file into smaller ones.",
+      "expectations": [
+        "Uses the base alone and does not fail for lack of an overlay",
+        "Answers the base's language questions for Go, such as package scope and build tags",
+        "Does not apply Rust or TypeScript rules"
+      ]
+    },
+    {
+      "name": "checks that read source text",
+      "prompt": "Move the 1,500-line inline script of src/page.html into files under src/page/. One test asserts that src/page.html contains no innerHTML, and another checks the header of every file directly in src/. All tests pass.",
+      "expectations": [
+        "Says both tests can keep passing without covering the moved code",
+        "Updates them before the move or in the same commit",
+        "Shows that each one still fails on a violation in the moved code",
+        "Keeps the order in which the script's parts run"
+      ]
+    }
+  ]
+}

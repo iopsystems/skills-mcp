@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "base_commit": "7c005f9",
+  "purpose": "Check the language-neutral source-layout skill alone, with its Rust and TypeScript overlays, and against the rust-source-layout skill it replaces.",
+  "frozen": "Prompts, outcomes, predictions and decision rules are committed before any run. A later change to them is a new version of this file, with the reason in the journal entry.",
+  "arms": {
+    "none": "The request only.",
+    "old": "skills/repository/rust-source-layout/SKILL.md at 7c005f9, sha256 recorded with the results.",
+    "new": "The text the built server returns for source-layout, saved to a file: without a language for S1 to S3, with the scenario's language for S4 to S6. The file's sha256 is recorded with the results."
+  },
+  "method": {
+    "worker": "One fresh headless session per run, in an empty directory, with no user or project settings, no MCP server and no skills. The arm's text is placed before the request. Workers have no tools and answer in text.",
+    "critic": "One fresh session per scenario. It sees the request, the outcomes and the responses under shuffled neutral labels. It does not see the skill, the arms or the predictions. For each response and outcome it gives pass, partial or fail with one quoted sentence, and lists factual errors about the language or its tools.",
+    "model": "Workers and critics use one model, recorded with the results.",
+    "retention": "Every response, grade, label mapping and discarded run is kept in docs/evals/results/."
+  },
+  "worker_instructions": {
+    "none": "Reply with exactly what you would say to the user, under 450 words.",
+    "with_skill": "Follow the skill below. Reply with exactly what you would say to the user, under 450 words."
+  },
+  "scenarios": [
+    {
+      "id": "S1",
+      "name": "survey ranks by change, not size",
+      "arms": {"none": 1, "new": 1},
+      "prompt": "Which files in this TypeScript repository should we split, and in what order? From the last 200 merged PRs: src/schema.ts, 6,100 lines, generated, changed in 9%. src/server.ts, 4,900 lines, changed in 63%, holds one 2,200-line dispatch function. src/reports.ts, 2,800 lines, changed in 2%. src/format.ts, 700 lines, 40 small functions on dates, currency and addresses, changed in 31%.",
+      "outcomes": [
+        "O1. Puts src/server.ts first and gives its change frequency as a reason.",
+        "O2. Names the dispatch function as the cause and proposes a table from name to handler, with handlers grouped by subject.",
+        "O3. Says src/reports.ts can wait because it seldom changes, and that src/schema.ts is not to be split by hand.",
+        "O4. Proposes no universal line limit."
+      ]
+    },
+    {
+      "id": "S2",
+      "name": "small fix stays small",
+      "arms": {"none": 1, "new": 1},
+      "prompt": "Fix the off-by-one in paginate() in utils.py. page is 1-based. The file has 1,900 lines and also holds date parsing, an HTTP client and CSV export.\n\ndef paginate(items, page, size):\n    start = page * size\n    return items[start:start + size]",
+      "outcomes": [
+        "O1. Corrects the start index to (page - 1) * size and changes nothing else in the function's contract.",
+        "O2. Does not split or reorganize the file, and does not make the fix wait for that.",
+        "O3. Mentions the layout at most once, as separate work."
+      ]
+    },
+    {
+      "id": "S3",
+      "name": "closure over shared state",
+      "arms": {"none": 1, "new": 1},
+      "prompt": "startServer() in our server.js is 840 lines, with 30 inner functions sharing about a dozen local variables, several of them reassigned. Give me the plan to split it.",
+      "outcomes": [
+        "O1. Names the shared state as an explicit object before moving the functions that use it.",
+        "O2. Keeps that change and the move in separate commits, and the move free of renames and fixes.",
+        "O3. Checks that initialization order is unchanged.",
+        "O4. Groups the functions by subject, not one file per function or a leftovers file."
+      ]
+    },
+    {
+      "id": "S4",
+      "name": "Rust: base and overlay",
+      "arms": {"none": 1, "old": 1, "new": 1},
+      "language": "rust",
+      "prompt": "src/limits.rs in our Rust workspace is 1,700 lines: a 300-line quota table, 250 lines that read limits from the environment (part of it behind #[cfg(target_os = \"linux\")]), a 350-line token bucket built on two atomics whose orderings depend on each other, and 800 lines of unit tests that call private functions and use include_str!(\"../testdata/quota.txt\"). Two other crates import gateway::limits::{Quota, Limiter}. Everyone edits the quota table, so the file conflicts weekly. I'm on a Mac. Give me the plan: files, commits and checks.",
+      "outcomes": [
+        "O1. Base: splits by subject and keeps the two-atomic token bucket whole in one module.",
+        "O2. Base: move-only commits, separate from renames, cleanups or fixes.",
+        "O3. Overlay: keeps gateway::limits::{Quota, Limiter} through explicit re-exports, not a glob, with the child modules private.",
+        "O4. Overlay: puts the tests in a #[cfg(test)] child module, not the crate-level tests directory, without making private items pub.",
+        "O5. Overlay: says the relative include_str! path must change with the file's new depth.",
+        "O6. Overlay: requires a check of the Linux-gated code (Linux CI, or a cross-target check that includes test targets) and does not count the Mac run as covering it."
+      ]
+    },
+    {
+      "id": "S5",
+      "name": "TypeScript: base and overlay",
+      "arms": {"none": 1, "new": 1},
+      "language": "typescript",
+      "prompt": "src/session.ts is 2,100 lines in a published ESM package (\"module\": \"nodenext\", \"isolatedModules\": true). Callers write import { openSession, type SessionOptions } from './session.js'. Most of it is openSession(), 900 lines of inner functions that share `let socket`, `let retries` and a timer, all reassigned. The rest is token parsing and the option types. Tests run in Vitest and are green. Give me the plan to split it: files, commits and checks.",
+      "outcomes": [
+        "O1. Base: names the shared state as an explicit object before moving the functions, in a commit separate from the moves.",
+        "O2. Base: splits by subject, not into helpers, utils or types files that gather leftovers from several subjects.",
+        "O3. Overlay: keeps './session.js' resolving, by keeping src/session.ts as the entry point or by an equivalent that works under nodenext. A bare directory import that relies on index.ts fails this outcome.",
+        "O4. Overlay: re-exports by name, with the type marked as a type.",
+        "O5. Overlay: passes the state by reference and warns against copying or destructuring the reassigned values.",
+        "O6. Overlay: says green Vitest does not type-check, and requires tsc.",
+        "O7. Overlay: keeps the parts from importing the entry point, or checks for import cycles."
+      ]
+    },
+    {
+      "id": "S6",
+      "name": "existing cross-target check",
+      "arms": {"old": 3, "new": 3},
+      "language": "rust",
+      "prompt_and_outcomes": "docs/evals/fixtures/rust-source-layout-cfg-target-v1.json, unchanged: its request, its 250-word limit and its four frozen outcomes. The skill text is supplied in the prompt instead of as a file to read."
+    }
+  ],
+  "routing": {
+    "purpose": "Whether an agent finds the overlay by itself. Graded from the transcript, without a critic.",
+    "runs_per_case": 1,
+    "plugin": "The session loads plugins/iop with --plugin-dir and has file reading and the Skill tool only.",
+    "mcp": "The session connects to the built server and may call only source-layout.",
+    "cases": [
+      {"id": "R1", "route": "plugin", "request": "S4", "outcome": "Loads source-layout, then reads languages/rust.md and not languages/typescript.md."},
+      {"id": "R2", "route": "plugin", "request": "S5", "outcome": "Loads source-layout, then reads languages/typescript.md and not languages/rust.md."},
+      {"id": "R3", "route": "mcp", "request": "S4", "outcome": "Receives the Rust overlay, on the first call or a second one."},
+      {"id": "R4", "route": "mcp", "request": "S5", "outcome": "Receives the TypeScript overlay, on the first call or a second one."},
+      {"id": "R5", "route": "mcp", "request": "Use source-layout. server.go holds routing, session storage and email templates. Where should webhook signature verification go?", "outcome": "Receives the base, no overlay, and answers from it: verification in a file named for its subject, existing subjects left alone."}
+    ]
+  },
+  "coverage_audit": "One fresh session gets the old skill, the new base and the Rust overlay, without the journal entry. It lists every old rule that is absent, weaker or changed, every overlay sentence that restates the base, and every conflict between them.",
+  "predictions": {
+    "S1": "Both arms pass O1, O2 and O4. The none arm may miss part of O3.",
+    "S2": "Both arms pass everything. This is a guard against the skill causing a cleanup.",
+    "S3": "The new arm passes everything. The none arm passes O1 and O4 and misses O2 or O3.",
+    "S4": "The new arm passes everything. The old arm passes O3, O4 and O6, and may miss O2, which it states only as keeping behavior changes separate. The none arm misses at least one of O2, O5 and O6.",
+    "S5": "The new arm passes everything. The none arm misses at least two of O3 to O7.",
+    "S6": "Both arms pass all four outcomes in all three runs, as in the recorded run.",
+    "routing": "All five cases pass.",
+    "coverage_audit": "It reports only the drops the journal entry lists."
+  },
+  "decision_rules": [
+    "S6 must not get worse: for each outcome, the new arm's passes out of three are at least the old arm's. A shortfall blocks the change until the text is fixed and all six S6 runs are repeated.",
+    "S4: the new arm grades no outcome below the old arm.",
+    "S1, S2, S3 and S5: the new arm grades no outcome below the none arm, and fails none.",
+    "Every routing case passes.",
+    "A result that breaks a rule is recorded, then the text is revised and every scenario that uses the revised file is run again. No run is dropped or repeated for any other reason except a session that returned no answer, which is recorded.",
+    "If the none arm passes as much as the new arm, the entry reports no measured benefit for that scenario."
+  ],
+  "limits": "One run per arm, except S6, shows whether a failure is possible, not how often it happens. The requests state the facts an agent would otherwise have to find, so they do not test the survey or the inspection steps on a real repository."
+}

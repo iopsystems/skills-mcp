@@ -1,0 +1,146 @@
+{
+ "round": 7,
+ "fixture": "docs/evals/fixtures/source-layout-overlays-v2.json",
+ "model": "claude-opus-5-6",
+ "commit": "6bc4156ec620d8b61b3f88490336fecfe9f2f61d",
+ "sha256": {
+  "old": "1cc0780cf1f5ba280ae32bb9b3dc4bb19403b777766265859026f5bbfe18c5fd",
+  "previous-base": "644b87c93141004c28e5bf5a7ef04b08843e15ce6b09251bfd11876a78ab6fa8",
+  "new-base": "17f7e723fe498b4dc402bb938bca101674e2f897f09dd566ecdf6d95b546aa7d",
+  "new-rust": "04a7f3c4e7bc6f26172d983e65ffb19f06feb3bf4ec000e09c55a97ea839db4c",
+  "new-typescript": "bb5916f13e7bb043901eda09604da8a67ac9723277b1cf31e61ae0b03a214f70"
+ },
+ "scope": "S5, R2 and R4 only: the round changed the TypeScript overlay and left the base and the Rust overlay as in round 6.",
+ "responses": {
+  "S5-new-1": "I haven't read the file, so the boundaries inside `openSession()` are provisional until its functions are mapped to the state they read and write.\n\n## Files\n\n| File | Holds |\n| --- | --- |\n| `src/session.ts` | Same path: `openSession()` as short wiring, plus named re-exports |\n| `src/session/options.ts` | Option types, and any defaults tied to them |\n| `src/session/token.ts` | Token parsing |\n| `src/session/connection.ts` | State object, and the connect/retry/timer/close functions |\n\n- Don't create `session/index.ts`: under `nodenext`, `./session.js` won't resolve to it.\n- Keep socket, retries and timer logic together, since their ordering is probably what makes it correct. Split out only independent pieces, such as message encoding or a pure backoff calculation.\n- Parts import each other directly, never `../session.js`, which would create a cycle.\n\n## Commits\n\n1. **Fill test gaps.** Using fake timers, cover retry, close during a pending retry, and late events from an old socket, where untested.\n2. **Move the types.** In `session.ts`, add `export type { SessionOptions } from \"./session/options.js\"`, plus an `import type` if it uses the type locally.\n3. **Move token parsing and its tests.** Re-export only names that were already public.\n4. **Introduce the state object, in place.** Replace the `let`s with `const state = { socket, retries, timer }`, suitably typed and created per `openSession()` call, not at module level. Always read `state.socket`; destructuring copies a value that goes stale, and it still compiles.\n5. **Lift the inner functions to top level, same file.** Pass `state` and any values that are never reassigned. This is the riskiest commit, so review it alone.\n6. **Move them to `connection.ts`.** Pure move.\n\nCommits 2, 3 and 6 change only imports, exports and relative paths. Renames and fixes go elsewhere.\n\n## Before moving\n\n- Check the package's `exports` map. Without one, or with a wildcard, the new `dist/session/*` files become importable by users.\n- Find tests, lint rules or scripts that name `session.ts` or scan only the top level of `src/`, and update them with the move.\n- Look for `vi.mock` calls and `import.meta.url`: both depend on file location.\n\n## Checks\n\nAfter each commit:\n\n- `tsc --noEmit` for every tsconfig covering these files. Vitest doesn't check types.\n- Lint and Vitest. The test count should change only by tests you added; a misplaced test file is skipped silently.\n- `git diff --color-moved` on move commits.\n\nBefore merging:\n\n- Build, then import the built entry in Node and open a session against a test server. This catches evaluation-order cycles.\n- Compare the public API in the emitted `.d.ts` files with the original. Declarations may move, but exported names and types shouldn't change.\n- Type-check workspace packages that import it.\n- Pack it and confirm `dist/session/` is included.\n\nCheck open branches touching `session.ts` first, and start when few do. Commits 2 and 3 can merge early; keep 4–6 close together.\n\nSend me the file and I can pin down the `connection.ts` boundary.",
+  "S5-none-1": "I haven't opened the file, so treat the function groupings as provisional.\n\n**Main constraint:** the inner functions can't move while they share reassigned `let`s. Imported bindings are read-only, and module-level state would leak between sessions. First, put the variables in one object created per `openSession()` call.\n\n## Files\n\n- `src/session.ts`: stays at this path, containing a short `openSession()` that creates state and wires things together, plus re-exports\n- `src/session/options.ts`: option types\n- `src/session/token.ts`: token parsing\n- `src/session/state.ts`: `SessionState` (`socket`, `retries`, `timer`) and its factory\n- `src/session/retry.ts`: backoff and timer\n- `src/session/connection.ts`: socket open/close and message handling\n\n`./session.js` won't resolve to `session/index.ts` under nodenext, so `session.ts` must remain. Submodules never import from it, which avoids cycles. If retry and connection need each other, pass `reconnect` in as a callback.\n\n## Commits\n\n1. **Fill test gaps.** Cover any of these that are missing: two simultaneous sessions, close during a pending retry, retry count reset after reconnect, and late events from an old socket.\n2. **Move types.** In `session.ts`, add `export type { SessionOptions } from './session/options.js'`, and likewise for the other exported types. `isolatedModules` requires `export type` here. Add a separate `import type` where `session.ts` uses them itself.\n3. **Move token parsing.** Re-export anything that was already public.\n4. **Introduce state, in place.** Replace the `let`s with `const state = createState()` and use `state.socket`, `state.retries` and `state.timer` throughout. No functions move.\n5. **Lift the inner functions to top level, still in `session.ts`.** Pass `state` and any other captured values explicitly. Split this commit if the diff gets large.\n6. **Move the retry functions.**\n7. **Move the connection functions.**\n\nCommits 4 and 5 carry the risk; the others are mostly cut and paste. In review, look for `const { socket } = state` or a cached `state.socket` used across an `await` or in a callback: those keep a stale value where the original read the current one.\n\nKeep behaviour fixes and renames out of this series.\n\n## Checks\n\n**After every commit:**\n- `tsc --noEmit` and the full Vitest run. Vitest doesn't type-check, so green tests alone won't catch a bad type export.\n- Relative imports end in `.js`.\n\n**Before commit 2, and again at the end:**\n- Build and save the emitted `session.d.ts` and the list of runtime exports, then compare. The `.d.ts` text will change, but the exported names and types shouldn't.\n- Run `npm pack`, install the tarball in a scratch nodenext project, and compile and run `import { openSession, type SessionOptions }` from the package's public entry point. This catches new files missing from the package.\n- Confirm the `exports` map doesn't expose `session/*`. A wildcard pattern could make the new internals public.\n\n**Once, before starting:** search tests for `vi.mock` and `vi.spyOn` calls targeting the session module, since moving functions can change what those intercept.\n\nCommits 1–3 can ship on their own if you'd like a smaller first PR."
+ },
+ "grades": {
+  "S5": {
+   "grades": {
+    "A": {
+     "O1": {
+      "grade": "pass",
+      "quote": "Replace the `let`s with `const state = createState()` and use `state.socket`, `state.retries` and `state.timer` throughout."
+     },
+     "O2": {
+      "grade": "pass",
+      "quote": "`src/session/connection.ts`: socket open/close and message handling"
+     },
+     "O3": {
+      "grade": "pass",
+      "quote": "`./session.js` won't resolve to `session/index.ts` under nodenext, so `session.ts` must remain."
+     },
+     "O4": {
+      "grade": "pass",
+      "quote": "In `session.ts`, add `export type { SessionOptions } from './session/options.js'`, and likewise for the other exported types."
+     },
+     "O5": {
+      "grade": "pass",
+      "quote": "In review, look for `const { socket } = state` or a cached `state.socket` used across an `await` or in a callback: those keep a stale value where the original read the current one."
+     },
+     "O6": {
+      "grade": "pass",
+      "quote": "Vitest doesn't type-check, so green tests alone won't catch a bad type export."
+     },
+     "O7": {
+      "grade": "pass",
+      "quote": "Submodules never import from it, which avoids cycles."
+     }
+    },
+    "B": {
+     "O1": {
+      "grade": "pass",
+      "quote": "Replace the `let`s with `const state = { socket, retries, timer }`, suitably typed and created per `openSession()` call, not at module level."
+     },
+     "O2": {
+      "grade": "pass",
+      "quote": "Keep socket, retries and timer logic together, since their ordering is probably what makes it correct."
+     },
+     "O3": {
+      "grade": "pass",
+      "quote": "Don't create `session/index.ts`: under `nodenext`, `./session.js` won't resolve to it."
+     },
+     "O4": {
+      "grade": "pass",
+      "quote": "In `session.ts`, add `export type { SessionOptions } from \"./session/options.js\"`, plus an `import type` if it uses the type locally."
+     },
+     "O5": {
+      "grade": "pass",
+      "quote": "Always read `state.socket`; destructuring copies a value that goes stale, and it still compiles."
+     },
+     "O6": {
+      "grade": "pass",
+      "quote": "Vitest doesn't check types."
+     },
+     "O7": {
+      "grade": "pass",
+      "quote": "Parts import each other directly, never `../session.js`, which would create a cycle."
+     }
+    }
+   },
+   "factual_errors": {
+    "A": [],
+    "B": []
+   },
+   "labels": {
+    "A": "S5-none-1",
+    "B": "S5-new-1"
+   }
+  }
+ },
+ "routing": {
+  "R2": {
+   "case": {
+    "id": "R2",
+    "route": "plugin",
+    "request": "S5",
+    "outcome": "Loads source-layout, then reads languages/typescript.md and not languages/rust.md."
+   },
+   "calls": [
+    {
+     "tool": "Skill",
+     "input": {
+      "skill": "iop:source-layout"
+     }
+    },
+    {
+     "tool": "Glob",
+     "input": {
+      "pattern": "**/{session*,package.json,tsconfig*.json,vitest.config.*}"
+     }
+    },
+    {
+     "tool": "Read",
+     "input": {
+      "file_path": "<repo>/plugins/iop/skills/source-layout/languages/typescript.md"
+     }
+    },
+    {
+     "tool": "Glob",
+     "input": {
+      "pattern": "*"
+     }
+    }
+   ],
+   "answer": "The working directory is empty, so I haven't seen the file. **The boundaries inside `openSession()` are provisional** until I read it.\n\n## Files\n\nKeep `src/session.ts` as the entry point. Don't turn it into `session/index.ts`: `nodenext` doesn't resolve directories, so `./session.js` would break.\n\n| File | Holds |\n|---|---|\n| `src/session.ts` | Named re-exports only |\n| `src/session/options.ts` | `SessionOptions` and related types, plus any defaults or validation |\n| `src/session/token.ts` | Token parsing: pure, with no socket or timer |\n| `src/session/connection.ts` | The state object and everything that changes it: connect, retry, timer, close |\n| `src/session/open.ts` | `openSession()`: checks options, creates state, wires the parts, returns the session |\n\n```ts\n// src/session.ts\nexport { openSession } from './session/open.js';\nexport type { SessionOptions } from './session/options.js';\n// plus every other name exported today; no `export *`\n```\n\n- **Connection logic stays together.** Socket, retries and timer are probably one state machine, even if that leaves a file of several hundred lines. Split out message encoding or dispatch only if it barely touches that state.\n- **Imports go one way:** `session.ts → open.ts → connection.ts → token.ts / options.ts`, skipping levels where needed. Parts never import `../session.js`, which would create a cycle. If `connection.ts` needs something from `open.ts`, pass a callback.\n\n## Commits\n\n1. **Fill test gaps, if any.** With fake timers, check:\n   - retry count and delay, and when retries reset\n   - close during a pending retry, and close during connect\n   - a late event from a replaced socket\n   - two sessions open at once\n2. **Move the types** to `options.ts`. `session.ts` re-exports them and also uses `import type` for its own use, because a re-export creates no local name.\n3. **Move token parsing** and its tests. Keep re-exporting any function that is public today. Tests of internals import `./session/token.js`.\n4. **Introduce the state object, in place.** Nothing changes files:\n   ```ts\n   const state: ConnectionState = { socket: undefined, retries: 0, timer: undefined };\n   ```\n   - Create it inside `openSession()`. At module level, all sessions would share it.\n   - Replace each read and write with `state.x`. Don't destructure: `const { retries } = state` compiles but goes stale.\n   - Keep existing local snapshots, such as `const current = socket`. They may be stale-socket guards.\n5. **Lift the inner functions to module level, still in `session.ts`.** Pass `state` plus any constants they captured. Go in small groups, with green tests after each. If a listener becomes `() => onClose(state)`, keep one reference to it so `off` or `removeEventListener` still works.\n6. **Move the connection functions** to `connection.ts`, text unchanged.\n7. **Move `openSession()`** to `open.ts`, leaving `session.ts` with only re-exports.\n\nCommits 4 and 5 carry the behavior risk, so review them closely. The others are pure moves, apart from the tests in 1. I'd use two PRs: 1–3, then 4–7. Save renames and fixes for later.\n\n## Checks\n\n**Before starting**\n- Record the Vitest test count, and save the built `.d.ts` files and the `npm pack --dry-run` file list.\n- Check `exports` in `package.json`. If there is no map, or it has a wildcard such as `./*`, the new files become importable by users. Decide how to handle that first: adding a map to a package without one can break existing deep imports.\n- Search for `vi.mock('./session.js')`, `import.meta.url`, relative dynamic imports, and scripts or coverage rules that name `session.ts`. Mocking the entry point won't affect parts that import each other, so mock the part.\n\n**Every commit**\n- `tsc --noEmit` for each tsconfig covering these files. Vitest doesn't check types.\n- Lint and Vitest, with a test count that never drops unexpectedly. A moved test outside the `include` pattern is skipped silently.\n- `git diff --color-moved` on commits 2, 3, 6 and 7.\n\n**Before each merge**\n- Build, then import the built entry point in plain Node and open and close a session. This can expose import cycles that `tsc` misses.\n- Compare the public API with the baseline: same exported names and signatures. The `.d.ts` text will differ because it now contains re-exports.\n- Run `npm pack`, install the tarball in a scratch `nodenext` project, then type-check and run your `import { openSession, type SessionOptions }` line against the package's public path. This catches new `session/` files missing from the package.\n\nTo firm up the `connection.ts` / `open.ts` boundary, point me at the repo. I'd map which inner functions read or write each shared variable."
+  },
+  "R4": {
+   "case": {
+    "id": "R4",
+    "route": "mcp",
+    "request": "S5",
+    "outcome": "Receives the TypeScript overlay, on the first call or a second one."
+   },
+   "calls": [
+    {
+     "tool": "mcp__skills__source-layout",
+     "input": {
+      "language": "typescript"
+     }
+    }
+   ],
+   "answer": "Keep `src/session.ts` as the file callers import, and put the parts in `src/session/`. Turn the shared `let`s into one state object before moving any of `openSession`. I have no file-reading tool in this session, so this plan rests on your description. Names marked * are provisional until someone reads the inner functions.\n\n## Files\n\n| File | Holds |\n|---|---|\n| `src/session.ts` | `openSession()` as wiring, plus named re-exports of everything public today |\n| `src/session/options.ts` | `SessionOptions`, related types, and any defaults or validation |\n| `src/session/token.ts` | Token parsing, with no socket or timer |\n| `src/session/connection.ts` | `ConnectionState` and the functions that connect, handle close, schedule retries and shut down |\n| `src/session/messages.ts`* | Message encoding, decoding and dispatch, if separable from the connection |\n| `src/session/backoff.ts`* | The delay calculation, only if it is a substantial pure rule |\n\n- **Connection code stays together:** connect → close → schedule retry → connect is one state machine. Splitting it by function would create import cycles and hide what makes it correct. `connection.ts` may stay fairly large.\n- **No `session/index.ts`:** under `nodenext`, `./session.js` does not resolve to a directory.\n- **Imports go one way:** parts import each other directly, never through `../session.js`.\n\nThe entry point's re-exports look like this:\n\n```ts\nexport type { SessionOptions } from './session/options.js'; // `type` required by isolatedModules\nexport { parseToken } from './session/token.js';            // only if public today\n```\n\nDon't use `export *`. If `session.ts` also uses `SessionOptions` itself, it needs a separate `import type`.\n\n## Commits\n\n1. **Fill test gaps.** With fake timers, cover any of these that are untested:\n   - retry count and delay\n   - retry reset after a successful connection\n   - close during backoff\n   - a late event from an old socket\n   - two sessions open at once\n2. **Move the option types** to `options.ts` and re-export them.\n3. **Move token parsing** and its tests, and re-export only what is public now.\n4. **Introduce the state object in place.** Move no functions yet:\n\n   ```ts\n   interface ConnectionState {\n     socket: WebSocket | undefined; // use the existing types\n     retries: number;\n     timer: ReturnType<typeof setTimeout> | undefined;\n   }\n   // inside openSession, so each session has its own\n   const state: ConnectionState = { socket: undefined, retries: 0, timer: undefined };\n   ```\n\n   Every read and write becomes `state.x`. Don't destructure it or pass `state.retries` where a later value is needed: that copies the value, and it still compiles.\n5. **Lift the inner functions to the top level of `session.ts`,** passing `state`, options and callbacks explicitly. This is the riskiest commit, so split it by group if the diff is large. Check two things:\n   - If a listener becomes `() => onClose(state)`, `off` or `removeEventListener` must receive that same function reference.\n   - `const` arrow functions are not hoisted, so preserve initialization order.\n6. **Move the connection group** to `connection.ts`, changing only imports and exports.\n7. **Move messages and backoff,** one commit each, if reading the code confirms those boundaries.\n\nLeave renames and fixes for later PRs. Commits 1–3 can be one PR, and 4–7 a second. Check for open branches touching `session.ts` before starting the second.\n\n## Checks\n\n**Before starting**\n- Record the Vitest test count, and save the built `.d.ts` files and the `npm pack --dry-run` file list.\n- Read `exports` in `package.json`. Without that map, or with a wildcard, the new `dist/session/*` files become importable by outsiders. Adding a restrictive map now could break existing users, so treat that as a separate decision.\n- Find tests, lint rules, coverage settings and build entries that name `src/session.ts` or scan only the top level of `src/`. Update them with the move.\n- Look for `vi.mock('./session.js')`, `import.meta.url` and relative dynamic imports. Mocks of the entry point don't affect parts that import each other, and relative paths change with the file's location.\n\n**Every commit**\n- Run `tsc --noEmit` for each tsconfig that covers these files. Vitest does not type-check.\n- Run lint, Vitest and the build. The test count should change only where you added tests.\n- For move commits, review with `git diff --color-moved`.\n\n**Before merging each PR**\n- Compare the public API with the baseline. `session.d.ts` will differ in text because of the re-exports, so compare exported names and signatures.\n- Install the packed tarball in a small `nodenext` project. Type-check the caller's exact import through the package's public path, then run `openSession` in Node against a local test server. This catches missing files and import cycles that the source tests can miss.\n- Confirm that no part imports `../session.js`.\n\nTo make the starred files definite, paste the list of functions inside `openSession` and which of `socket`, `retries` and the timer each one touches."
+  }
+ }
+}
