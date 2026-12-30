@@ -99,8 +99,9 @@ not make changes smaller. That alone does not settle it: weigh what the file
 costs its readers against what the split would cost, and say which way you
 decided and why.
 
-Report the files in the order you would take them, with the reason, and name the
-large ones you would leave alone.
+Report the files in the order you would take them. For each, say why it comes
+there, and what in the file causes the cost, such as one function or a mix of
+subjects. Name the large ones you would leave alone.
 
 ## Choose the boundary
 
@@ -177,8 +178,9 @@ documentation, the build configuration, and what the repository already does.
    folder, name a file, or search its text. After a move they can keep passing
    without covering the moved code. A test that a page contains no `innerHTML`
    passes once the page's script is elsewhere, and a scan of the top level of
-   `src/` misses a new subfolder. Update them in the commit that moves the code,
-   then put a violation in the moved code for a moment to see that each one fails.
+   `src/` misses a new subfolder. Update them before the move or in the same
+   commit, then put a violation in the moved code for a moment to see that each
+   one fails.
 3. Move code in commits that only move: same names, same text, and only the
    edits the move itself needs, such as imports, visibility, relative paths, and
    the paths that checks read.
