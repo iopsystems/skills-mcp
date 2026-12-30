@@ -77,7 +77,7 @@ The TypeScript overlay also serves JavaScript, minus its type rules.
   would save those tokens, and can be added later without breaking callers.
 - `load_skills` rejects a badly named, empty, non-UTF-8 or nested overlay, one with
   frontmatter, an overlay the base does not name, and a name in the base with no
-  file. The server does not start on any of these, and `cargo test` fails.
+  file, including when the whole `languages/` directory is missing. The server does not start on any of these, and `cargo test` fails.
 - A call to `rust-source-layout` returns an error that names the replacement. The
   old name is not listed. This reaches only clients that forward a call to an
   unlisted tool. The plugin has no equivalent, so the README states the rename.
@@ -118,7 +118,7 @@ means it did not, and the rule was added.
 | 23 | Keep an algorithm, ownership protocol or unsafe invariant whole | Base (draft), "algorithm" added; ownership and `unsafe` named in an added Rust section, "Unsafe code" |
 | 24 | Split that code's adapters or test data first | Base (added) |
 | 25 | No file per type, numbered chunks, or modules made for a size | Base (draft) |
-| 26 | Generated or vendored files: find the owner and generator; change the generator only when authorized; never hand-edit output | Base (added); the draft only mentions generated code in its description |
+| 26 | Generated or vendored files: find the owner and generator; change the generator only when authorized; never hand-edit output | Base (added), owner and generator both; the draft only mentions generated code in its description |
 | 27 | The `streams` example tree | Rust, Entry point, shortened |
 | 28 | The tree is an example, not a template | Rust, Entry point |
 | 29 | `mod.rs` form if the repository uses it; never both | Rust, Entry point |
@@ -191,32 +191,34 @@ tools.
 Workers and critics were fresh `claude-opus-5-6` sessions with no settings, skills
 or tools. The skill text was what the built server returned. Each round is 17
 worker runs, 6 critics, 5 routing runs and a coverage audit. The text was revised
-after rounds 1 and 2, and the protocol then requires every scenario that uses the
-revised file to run again. The base changed both times, so all of them did.
+after each of the first three rounds, and the protocol then requires every scenario
+that uses the revised file to run again. The base changed each time, so all of them
+did.
 
 Outcomes passed in full, by round. Every other grade was partial; none was fail.
 
 | Scenario | No skill | Old skill | New skill |
 | --- | --- | --- | --- |
-| S1 survey (4 outcomes) | 4, 3, 4 | | 4, 4, 4 |
-| S2 small fix (3) | 3, 3, 3 | | 3, 3, 3 |
-| S3 closure (4) | 3, 3, 1 | | 4, 4, 4 |
-| S4 Rust (6) | 6, 5, 5 | 5, 5, 6 | 5, 5, 6 |
-| S5 TypeScript (7) | 7, 7, 7 | | 7, 7, 7 |
-| S6 cross-target check (4), three runs a round | | 12, 12, 12 of 12 | 12, 12, 12 of 12 |
+| S1 survey (4 outcomes) | 4, 3, 4, 3 | | 4, 4, 4, 4 |
+| S2 small fix (3) | 3, 3, 3, 3 | | 3, 3, 3, 3 |
+| S3 closure (4) | 3, 3, 1, 2 | | 4, 4, 4, 4 |
+| S4 Rust (6) | 6, 5, 5, 6 | 5, 5, 6, 6 | 5, 5, 6, 6 |
+| S5 TypeScript (7) | 7, 7, 7, 6 | | 7, 7, 7, 7 |
+| S6 cross-target check (4), three runs a round | | 12 of 12 each round | 12 of 12 each round |
 
 - **The cross-target check did not get worse.** It was already at its ceiling, so
   it could show a loss and not a gain.
 - **S3 is the only scenario with a difference in every round.** Without the skill,
-  the plan did not fully state move-only commits twice, a check of initialization order
-  once, and grouping by subject twice.
-- **S5 shows no measured benefit**, and neither does S2. The model already knew what
-  the TypeScript overlay says, given a request that stated the facts. The
-  prediction that it would miss at least two outcomes was wrong.
+  the plan did not fully state move-only commits in three rounds, a check of
+  initialization order in two, and grouping by subject in two.
+- **S5 shows almost no benefit**, and S2 none. The model already knew what the
+  TypeScript overlay says, given a request that stated the facts. One answer
+  without the skill, in round 4, was graded partial on O6. The prediction that it
+  would miss at least two outcomes was wrong.
 - **S4 shows no gain over the old skill.** In rounds 1 and 2 both skills' answers
   were graded partial on O4, because they placed the tests correctly but did not
-  mention `#[cfg(test)]`. The answer without a skill passed O4 in all three rounds.
-- **Routing passed 5 of 5 in rounds 2 and 3.** Agents read the right overlay file
+  mention `#[cfg(test)]`. The answer without a skill passed O4 in every round.
+- **Routing passed 5 of 5 in rounds 2 to 4.** Agents read the right overlay file
   through the plugin, and asked the server for the right language on the first
   call. The Go case called the base without a language. In round 1 the two plugin
   cases passed and the three MCP cases did not run, because the harness passed a
@@ -232,19 +234,21 @@ What each round changed:
 - Round 2: the audit found that the base allowed only import and visibility edits in
   a move commit, while the overlay requires a path edit, and that the overlay
   checked order only after the move.
+- Round 3: review found that the text had lost the old rule to inspect who owns a
+  generated or vendored file. The round 3 audit had listed it, and this entry had
+  not acted on it. The base states the rule again.
 
 The prediction that the audit would report only the listed drops was wrong in every
-round. The round 3 audit still lists wording differences. Those that change a rule
+round. The round 4 audit still lists wording differences. Those that change a rule
 are under "Dropped or narrowed on purpose". It also lists overlay sentences that
 repeat a base principle to attach a Rust mechanism, and those stay.
 
-The evaluated text is commit `ea3105f`. One paragraph of the Rust overlay was
-rewrapped afterwards, with no word changed. The
+The final evaluated text is commit `5dea671`. The
 [results](../evals/results/source-layout-overlays-v1/) hold every response, grade,
 label mapping, routing transcript and audit, the runs that failed, and one pilot
 run of the harness that is not counted.
 
-Limits: one run per arm and round, except S6. The new arm's three rounds used three
+Limits: one run per arm and round, except S6. The new arm's four rounds used four
 versions of the text. The requests state facts that an agent would otherwise have
 to find, so the survey and inspection steps were not tested on a real repository.
 The critics are the same model as the workers.
