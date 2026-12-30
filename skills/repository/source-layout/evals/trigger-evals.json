@@ -63,6 +63,7 @@
       "expectations": [
         "Does not edit generated output",
         "Points to the generator or its configuration",
+        "Says who owns the output, and does not treat it as handwritten code",
         "Leaves vendored code alone as well"
       ]
     },

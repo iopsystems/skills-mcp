@@ -6,7 +6,7 @@ mod support;
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
@@ -33,7 +33,7 @@ fn base() -> String {
 }
 
 /// Each overlay file by language, read from `skill_dir`.
-fn overlays_in(skill_dir: &str) -> BTreeMap<String, String> {
+fn overlays_in(skill_dir: impl AsRef<Path>) -> BTreeMap<String, String> {
     let overlays: BTreeMap<String, String> = fs::read_dir(root().join(skill_dir).join("languages"))
         .unwrap()
         .map(|entry| {
@@ -97,7 +97,12 @@ fn every_overlay_reaches_an_mcp_client_after_the_base() {
 #[test]
 fn a_bad_argument_is_an_error_that_lists_the_overlays() {
     let arguments = [
-        (json!({"language": "go"}), "unknown language \"go\""),
+        // An underscore is not allowed in an overlay's name, so this one can
+        // never exist.
+        (
+            json!({"language": "no_such"}),
+            "unknown language \"no_such\"",
+        ),
         (json!({"language": ""}), "unknown language \"\""),
         (json!({"language": ["rust"]}), "language must be a string"),
         (json!({"lang": "rust"}), "unexpected argument \"lang\""),
@@ -146,7 +151,7 @@ fn the_schema_names_every_overlay_and_only_skills_with_overlays_take_input() {
             // An `enum` would let a client reject an unknown language before the
             // server can say what to do instead.
             assert!(language.get("enum").is_none());
-            for overlay in overlays().keys() {
+            for overlay in overlays_in(&dir).keys() {
                 let description = language["description"].as_str().unwrap();
                 assert!(description.contains(overlay.as_str()), "{description}");
             }

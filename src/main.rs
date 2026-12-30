@@ -104,44 +104,44 @@ fn load_skills_from(root: &Dir<'_>) -> Result<Vec<LoadedSkill>> {
 /// a language.
 fn load_overlays(skill_dir: &Dir<'_>, base: &str) -> Result<BTreeMap<String, String>> {
     let mut overlays = BTreeMap::new();
-    let Some(languages) = skill_dir
+    let languages = skill_dir
         .dirs()
-        .find(|dir| dir.path().file_name().is_some_and(|n| n == "languages"))
-    else {
-        return Ok(overlays);
-    };
-    if let Some(nested) = languages.dirs().next() {
-        bail!(
-            "{} is a directory; an overlay is one file",
-            nested.path().display()
-        );
-    }
-    for file in languages.files() {
-        let path = file.path().display();
-        let language = file
-            .path()
-            .file_name()
-            .and_then(|name| name.to_str())
-            .and_then(|name| name.strip_suffix(".md"))
-            .filter(|name| is_overlay_name(name))
-            .with_context(|| format!("{path} is not named [a-z0-9-]+.md"))?;
-        let text = file
-            .contents_utf8()
-            .with_context(|| format!("{path} is not UTF-8"))?;
-        if text.trim().is_empty() {
-            bail!("{path} is empty");
+        .find(|dir| dir.path().file_name().is_some_and(|n| n == "languages"));
+    if let Some(languages) = languages {
+        if let Some(nested) = languages.dirs().next() {
+            bail!(
+                "{} is a directory; an overlay is one file",
+                nested.path().display()
+            );
         }
-        if text.starts_with("---") {
-            bail!("{path} has frontmatter; only SKILL.md declares a skill");
+        for file in languages.files() {
+            let path = file.path().display();
+            let language = file
+                .path()
+                .file_name()
+                .and_then(|name| name.to_str())
+                .and_then(|name| name.strip_suffix(".md"))
+                .filter(|name| is_overlay_name(name))
+                .with_context(|| format!("{path} is not named [a-z0-9-]+.md"))?;
+            let text = file
+                .contents_utf8()
+                .with_context(|| format!("{path} is not UTF-8"))?;
+            if text.trim().is_empty() {
+                bail!("{path} is empty");
+            }
+            if text.starts_with("---") {
+                bail!("{path} has frontmatter; only SKILL.md declares a skill");
+            }
+            if !base.contains(&format!("languages/{language}.md")) {
+                bail!("the base does not name languages/{language}.md");
+            }
+            overlays.insert(language.to_owned(), text.to_owned());
         }
-        if !base.contains(&format!("languages/{language}.md")) {
-            bail!("the base does not name languages/{language}.md");
+        if overlays.is_empty() {
+            bail!("{} holds no overlays", languages.path().display());
         }
-        overlays.insert(language.to_owned(), text.to_owned());
     }
-    if overlays.is_empty() {
-        bail!("{} holds no overlays", languages.path().display());
-    }
+    // Checked without the directory too: Git drops it along with its last file.
     for (at, prefix) in base.match_indices("languages/") {
         let rest = &base[at + prefix.len()..];
         if let Some((name, _)) = rest.split_once(".md") {
@@ -1004,6 +1004,22 @@ mod tests {
             let error = format!("{error:#}");
             assert!(error.contains(expected), "{expected:?} not in {error:?}");
         }
+    }
+
+    /// Git does not keep an empty directory, so losing the last overlay file
+    /// loses `languages/` too.
+    #[test]
+    fn a_base_that_names_an_overlay_needs_the_languages_directory() {
+        let load = |base: &'static str| {
+            let skill = vec![DirEntry::File(File::new("a/SKILL.md", base.as_bytes()))];
+            let tree = Dir::new("", vec![DirEntry::Dir(Dir::new("a", skill.leak()))].leak());
+            load_skills_from(&tree)
+        };
+        let error = format!("{:#}", load(BASE).err().expect("accepted"));
+        assert!(error.contains("names languages/rust.md"), "{error}");
+
+        let plain = load("---\nname: a\ndescription: x\n---\n\nBase.\n").unwrap();
+        assert!(plain[0].overlays.is_empty());
     }
 
     #[test]

@@ -108,8 +108,9 @@ data. Note which items share an invariant.
 Avoid one file per type or function, numbered parts, and files that exist only
 to meet a size.
 
-Do not hand-edit generated or vendored files. Find what produces them, and
-change that only when it is useful and you are authorized to.
+Do not hand-edit generated or vendored files. Find who owns them and what
+produces them: the owner of vendored code and the script that imports it can
+differ. Change either only when it is useful and you are authorized to.
 
 ### Giant functions
 
