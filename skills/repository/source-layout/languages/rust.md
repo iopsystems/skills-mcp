@@ -23,7 +23,7 @@ This shows separable responsibilities. It is not a required set of files.
 
 ## Public paths
 
-Re-export the moved items that others use from the facade, by name: with `pub use
+Re-export moved public items from the facade by name: with `pub use
 schema::StreamSpec;`, callers of `crate::streams::StreamSpec` still compile and
 get the same type. Do not define the type a second time, and do not add a glob
 re-export to silence a privacy error.
@@ -52,13 +52,13 @@ loaded from that module with `#[cfg(test)] mod tests;`. A test module reaches th
 private items of the modules above it, not those of a sibling. After a split,
 tests of `limits/bucket.rs` go in `limits/bucket/tests.rs`: from
 `limits/tests.rs` they no longer compile without wider visibility. Keep small
-tests inline when they remain easy to read. Put fixtures, witness data, and test support under that
-module. The crate-level `tests/` directory is for tests of the public API; do not
+tests inline when they remain easy to read. Put bulky fixtures, witness data, and shared test
+support under that test module. The crate-level `tests/` directory is for tests of the public API; do not
 expose internals to move a unit test there.
 
 ## Order and position
 
-After the move, check:
+List these before the move, and check them again after it:
 
 - `include!`, `include_str!`, and `include_bytes!` paths are relative to the
   file. A file one directory deeper needs one more `../`.

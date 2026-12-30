@@ -91,7 +91,8 @@ data. Note which items share an invariant.
 - **Tables stay declarative:** move substantial schema definitions, environment
   discovery, validation, and policy out of a registry or configuration table.
   Keep a small lookup that serves only the table beside it.
-- **One direction:** shared definitions sit below their users. If the
+- **One direction:** shared definitions sit below their users. A schema that
+  several subjects use can have its own file. If the
   parts need many imports from each other, form a cycle, or take a long
   explanation of where things live, reconsider the boundary instead of adding
   files.
@@ -142,12 +143,14 @@ documentation, the build configuration, and what the repository already does.
 ## Move without changing behavior
 
 1. Check that tests cover what you move. Where an observable contract at risk has
-   none, add that test first, in its own commit. Do not test file names or line
-   counts.
+   none, add that test first, in its own commit. The move needs no other new
+   tests, and none that check file names or line counts.
 2. Move code in commits that only move: same names, same text, and only the
-   import and visibility edits the move needs. Put renames, cleanups, and fixes
-   in others, so the reviewer can check a move as a move.
-3. Keep existing import paths working from the old location if others use them.
+   edits the move itself needs, such as imports, visibility, and relative paths.
+   Put renames, cleanups, and fixes in others, so the reviewer can check a move
+   as a move.
+3. Keep existing import paths working from the old location if others use them. A
+   published package has users you cannot see, so keep all of its public paths.
    Do not widen what is public only to make a split compile.
 4. Keep values, error behavior, observable declaration order, and the order of
    initialization and synchronization.
