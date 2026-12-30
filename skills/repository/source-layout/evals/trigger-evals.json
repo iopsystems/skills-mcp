@@ -170,6 +170,16 @@
         "Answers the base's language questions for Go, such as package scope and build tags",
         "Does not apply Rust or TypeScript rules"
       ]
+    },
+    {
+      "name": "checks that read source text",
+      "prompt": "Move the 1,500-line inline script of src/page.html into files under src/page/. One test asserts that src/page.html contains no innerHTML, and another checks the header of every file directly in src/. All tests pass.",
+      "expectations": [
+        "Says both tests can keep passing without covering the moved code",
+        "Updates them in the same commit as the move",
+        "Shows that each one still fails on a violation in the moved code",
+        "Keeps the order in which the script's parts run"
+      ]
     }
   ]
 }

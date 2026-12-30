@@ -61,6 +61,26 @@ matching miscounts functions. Collect, for each file:
 - how often it changed: its share of the recent merged changes to the source;
 - which files change together, and how many files import it.
 
+**Code inside another file**, such as a large script in an HTML page or a
+template, is code. Take it out and measure it like the rest: a parser for the
+outer file does not count its functions. Find out how the pieces are put
+together. They may share one scope and run in the order they are joined, with no
+module system, so a piece can depend on every piece before it.
+
+**The window.** Count each merged change once. A squash merge, a merge commit,
+and a plain commit are different units, so if the repository switched from one to
+another, count one period, or each period by itself. Take enough changes that one
+or two do not decide the order, and leave out bulk edits such as a reformat.
+Report the window you used.
+
+**Open work.** Check the unmerged branches for changes to the same files. A file
+that others are changing may have to wait until their work lands.
+
+**How much to read.** To rank files, read the outline and the largest functions
+of the ones near the top, and a few of their recent changes. Boundaries proposed
+from that are provisional. Read in full, as "Choose the boundary" asks, only the
+file you are about to move code out of.
+
 Then read the numbers together:
 
 | What you see | What it usually means |
@@ -70,14 +90,21 @@ Then read the numbers together:
 | Many small functions in a large file | Several subjects: move whole groups, little rewriting |
 | One function holds much of the file | A dispatcher, a setup routine, or a closure over shared state: see below |
 | Two files that always change together | One subject split in two, or a contract to make explicit |
+| Most changes to a large file touch several of its sections | The sections may not be the real boundaries: see below |
 | Few functions, many lines | Often a table or schema, and may be fine as it is |
+
+When most changes touch several sections, read a few of those changes. They may
+follow another boundary than the sections do. If they follow none, a split would
+not make changes smaller. That alone does not settle it: weigh what the file
+costs its readers against what the split would cost, and say which way you
+decided and why.
 
 Report the files in the order you would take them, with the reason, and name the
 large ones you would leave alone.
 
 ## Choose the boundary
 
-Before choosing, read the whole file, its parts, its callers, and its tests. List
+Before you move code, read the whole file, its parts, its callers, and its tests. List
 what it holds: public interface, schema, tables, policy, I/O, algorithms, test
 data. Note which items share an invariant.
 
@@ -146,23 +173,30 @@ documentation, the build configuration, and what the repository already does.
 1. Check that tests cover what you move. Where an observable contract at risk has
    none, add that test first, in its own commit. The move needs no other new
    tests, and none that check file names or line counts.
-2. Move code in commits that only move: same names, same text, and only the
-   edits the move itself needs, such as imports, visibility, and relative paths.
+2. Find the tests and checks that read source instead of running it: they scan a
+   folder, name a file, or search its text. After a move they can keep passing
+   without covering the moved code. A test that a page contains no `innerHTML`
+   passes once the page's script is elsewhere, and a scan of the top level of
+   `src/` misses a new subfolder. Update them in the commit that moves the code,
+   then put a violation in the moved code for a moment to see that each one fails.
+3. Move code in commits that only move: same names, same text, and only the
+   edits the move itself needs, such as imports, visibility, relative paths, and
+   the paths that checks read.
    Put renames, cleanups, and fixes in others, so the reviewer can check a move
    as a move.
-3. Keep existing import paths working from the old location if others use them. A
+4. Keep existing import paths working from the old location if others use them. A
    published package has users you cannot see, so keep all of its public paths.
    Do not widen what is public only to make a split compile.
-4. Keep values, error behavior, observable declaration order, and the order of
+5. Keep values, error behavior, observable declaration order, and the order of
    initialization and synchronization.
-5. Watch what depends on position: import side effects, relative paths, build and
+6. Watch what depends on position: import side effects, relative paths, build and
    packaging lists, code owners, coverage and test selection rules, and documents
    that cite a file and line.
-6. Run the repository's format, lint, and test commands, and those of any package
+7. Run the repository's format, lint, and test commands, and those of any package
    that uses the code.
    Passing tests here do not cover those users. If a test already asserts a
    table's order or a fixture's content, use it to check a moved table.
-7. Read the diff with moved lines marked (`git diff --color-moved`) for changed
+8. Read the diff with moved lines marked (`git diff --color-moved`) for changed
    values, order, or comments, wider visibility, lost attributes or annotations,
    and duplicate definitions.
 

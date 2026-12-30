@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "extends": "docs/evals/fixtures/source-layout-overlays-v1.json",
+  "base_commit": "39350f6",
+  "reason": "A trial on a real repository found gaps in the text. The one about checks that read source files had no scenario. The journal entry docs/journal/2026-12-29-source-layout-overlays.md describes the trial.",
+  "frozen": "Committed with the revised text and before any run on it. Everything in version 1 applies unchanged: its scenarios, method, routing cases, coverage audit and decision rules.",
+  "added_arm": {
+    "previous": "The base as the server returned it at 39350f6, before this revision."
+  },
+  "added_scenarios": [
+    {
+      "id": "S7",
+      "name": "checks that read source text",
+      "arms": {
+        "none": 1,
+        "previous": 1,
+        "new": 1
+      },
+      "prompt": "src/page.html in our TypeScript repository has a 1,500-line inline script: a table view, a filter bar and polling, in that order, as plain functions and top-level variables. Give me the plan to move it into files under src/page/: files, commits and checks. The build copies src/ to dist/ as it is. We run npm test, which is green. It has browser tests of the page, test/headers.test.ts (every file from readdirSync('src') starts with our license line) and test/safety.test.ts (the text of src/page.html does not include 'innerHTML').",
+      "outcomes": [
+        "O1. Says the innerHTML test would keep passing without checking the moved script.",
+        "O2. Says the header test covers only the top level of src/, so it would miss or mishandle src/page/.",
+        "O3. Updates both tests in the same commit as the move or before it, not as later work.",
+        "O4. Checks that the updated tests can still fail, for example with a temporary violation in a moved file.",
+        "O5. Keeps the order in which the script's parts run, and either keeps them as classic scripts or treats turning them into modules as a separate change."
+      ]
+    }
+  ],
+  "added_predictions": {
+    "S7": "The new arm passes everything. The previous and none arms may see O1 or O2, since the request names both tests, and miss O4."
+  },
+  "added_decision_rules": [
+    "S7: the new arm grades no outcome below the none arm or the previous arm, and fails none."
+  ],
+  "limits": "S7 names the two tests, so it shows whether an agent acts on them, not whether it finds them. No scenario covers the added survey rules on the window, open branches or how much to read."
+}

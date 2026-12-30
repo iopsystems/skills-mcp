@@ -46,6 +46,12 @@ not seen. This compiles.
 
 A variable that is never reassigned can be passed as an ordinary argument.
 
+A module's own `let` variables need the same care. Another file can import one
+and sees its current value, but cannot assign to it: `tsc` reports an error, and
+at run time the assignment throws. Before moving a function that assigns such a
+variable, put the variables in one exported `const` object, or export a setter
+from the module that declares them.
+
 ## Tests
 
 - Name and place test files as the runner's `include` pattern expects. A file
