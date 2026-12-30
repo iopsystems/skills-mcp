@@ -6,19 +6,22 @@ updated: 2026-12-29
 
 # One source-layout skill with language overlays
 
-Lifecycle: intent-first. This revision is the plan. Nothing in it is built yet.
+Lifecycle: intent-first. The plan was reviewed before any code; `git log` on this
+file has it. This entry now records what was built and measured.
 
 ## Goal
 
-`rust-source-layout` mixes rules that hold in any language with rules about
-Rust. Replace it with `source-layout`: a base that is usable alone, and one
-overlay per language, starting with Rust and TypeScript. An agent must get the
-overlay from the plugin and from the MCP server.
+`rust-source-layout` mixed rules that hold in any language with rules about
+Rust. `source-layout` replaces it: a base that is usable alone, and one overlay
+per language, starting with Rust and TypeScript. An agent must get the overlay
+from the plugin and from the MCP server.
 
 Out of scope: other overlays, this repository's own source layout, and other
 skills.
 
 ## Decision Criteria
+
+Written before the work:
 
 - Every rule of `rust-source-layout` is in the base or the Rust overlay, or is
   listed below as dropped with a reason.
@@ -28,68 +31,72 @@ skills.
   [evaluation protocol](../evals/fixtures/source-layout-overlays-v1.json) hold.
   The first one is that the existing cross-target check does not get worse.
 
-## Plan
+## Design
 
-### Files
+### Base and overlays
 
-```text
-skills/repository/source-layout/
-  SKILL.md                    the base
-  languages/rust.md           overlay
-  languages/typescript.md     overlay
-  evals/trigger-evals.json    one corpus for the base and both overlays
-```
-
-`skills/repository/rust-source-layout/` and its plugin link go away.
-`plugins/iop/skills/source-layout` replaces the link.
-
-### The points a language fills in
-
-The base has a section with one row per point, each written as a question. An
-agent with no overlay answers the questions from the language's documentation
-and the repository before it moves code. An overlay has one `##` heading per
-point, with the same name, and may add other headings.
+`skills/repository/source-layout/SKILL.md` is the base. It names eight points that
+a language decides, each as a question. `languages/rust.md` and
+`languages/typescript.md` answer each point under a heading of the same name, and
+a test fails when one is missing. An overlay may add headings, as Rust does for
+unsafe code. Neither overlay replaces a base rule.
 
 The brief listed six points. Writing out both languages changed the list twice:
 
 - "What depends on order or on the build target" became two points. Rust has
   little load order and many targets; TypeScript has both, with different checks.
 - "Shared state" is new. The base says to turn a closure's shared variables into
-  an object first. Both languages have a way to get that wrong that compiles or
-  fails late, and it differs.
+  an object first. Each language has its own way to get that wrong.
 
 | Point | Question in the base | Rust | TypeScript |
 | --- | --- | --- | --- |
 | Entry point | Which file is a module's public face, and how does it name its parts? | `foo.rs` or `foo/mod.rs`, whichever the repository uses, never both, which the compiler rejects. It holds `mod` lines, selected re-exports and wiring. | Keep the file callers already import, `foo.ts` or `foo/index.ts`, and put the parts in `foo/`. Do not turn `foo.ts` into `foo/index.ts`: `nodenext` ESM does not resolve a directory to its index. Do not add the other form as a second entry point during a split. If both exist, they are distinct modules: keep each path that callers use, and check both imports against the build. |
 | Public paths | How does an old import path keep working after a move? | Explicit `pub use` in the facade, so `crate::foo::Item` still compiles and is the same type. No duplicated definitions. | Named re-exports, `export type` for types. No `export *`: it publishes whatever a part exports later. In a package, the `exports` map decides which paths are public; without one, every file is. |
 | Visibility | How does an item stay usable by its sibling files without becoming public? | Private child modules and the narrowest of private, `pub(super)` and `pub(crate)`. No `pub` or glob to silence a privacy error. | `export` is the only level between files, so the entry point's re-exports and the `exports` map are the boundary. `@internal` with `stripInternal` changes only declarations. Do not drop a class's `private` to move a method out. |
-| Shared state | How do functions that shared local variables reach them after a move? | A struct the functions borrow. `&mut self` borrows all of it, so pass the fields or split the struct when two parts are used at once. Struct fields drop in declaration order and locals in reverse, so check guards and handles. | One object passed by reference. Copying or destructuring a reassigned `let` freezes its value. |
-| Tests | Where do a file's tests go, and how do they reach internals? | `#[cfg(test)] mod tests;` in `tests.rs` or `tests/` under the module. Crate-level `tests/` is for the public API. | The runner's pattern, beside the file. Compare the test count before and after, since a moved test can fall outside the include pattern. Snapshots move with their test. A mock of the entry point's path does not intercept imports between parts. |
-| Order and position | What depends on declaration order, load order or a file's location? | Observable table order, `macro_rules!` textual scope, relative `include!` and `include_str!` paths, rustdoc links. | Modules run on first import, dependencies first. Parts import each other directly, never the entry point: a cycle can read a `const` or `class` before it is set. Also side-effect imports, `import.meta.url`, `__dirname` and worker paths. |
+| Shared state | How do functions that shared local variables reach them after a move? | A struct the functions borrow. `&mut self` borrows all of it, so pass the fields or split the struct when two parts are used at once. Struct fields drop in declaration order and locals in reverse, so check guards and handles. | One object passed by reference. Destructuring it, or passing a reassigned value alone, copies the value at that moment. |
+| Tests | Where do a file's tests go, and how do they reach internals? | `#[cfg(test)] mod tests;` in `tests.rs` or `tests/` under the module it tests. After a split, each part has its own, because a test module cannot reach a sibling's private items. Crate-level `tests/` is for the public API. | The runner's pattern, beside the file. Compare the test count before and after, since a moved test can fall outside the include pattern. Snapshots move with their test. A mock of the entry point's path does not intercept imports between parts. |
+| Order and position | What depends on declaration order, load order or a file's location? | Observable table order, `macro_rules!` textual scope, relative `include!` and `include_str!` paths, rustdoc links. | Modules run on first import, dependencies first. `import type` for type-only imports. Parts import each other directly, never the entry point: a cycle can read a `const` or `class` before it is set. Also side-effect imports, `import.meta.url`, `__dirname` and worker paths. |
 | Build targets | Which code does this machine's build skip? | Feature and platform gates, on definitions and re-exports. | Each `tsconfig` project, conditional `exports`, and server code that a shared entry point pulls into a browser bundle. |
 | Checks | Which commands prove the move, for the code and its users? | Format, clippy and tests for affected crates and features, then the cross-target check with the full current text of its rule, then dependents. | `tsc --noEmit` for each project, because Vitest, esbuild and swc do not check types. Then the linter, tests, the package build, a comparison of emitted declarations for a published package, and an import of the built entry, since `tsc` does not find an evaluation-order cycle. |
 
-Every factual claim in an overlay is checked on a scratch crate or package
-before it ships, and the entry records which were. A claim that fails is
-corrected or cut.
+The TypeScript overlay also serves JavaScript, minus its type rules.
 
-An overlay that replaces a base rule says so in the form "Replaces the base's
-`<rule>`: `<reason>`". Neither overlay needs that so far. The TypeScript overlay
-also serves JavaScript, minus its type rules; the base's list says so. That
-adds no overlay.
+### Server
 
-### Where each current rule goes
+- A skill has overlays when a `languages/` directory sits beside its `SKILL.md`.
+  No skill name is hard-coded. A skill without that directory keeps its empty
+  schema and its response, and still ignores arguments.
+- `language` is optional. With it, the response is one text: the base, a blank
+  line, the overlay. An unknown language, a value that is not a string, and any
+  other argument are errors that list the overlays, so a typo does not silently
+  return the base.
+- The schema lists the languages in the description and not in an `enum`. A client
+  that enforces an `enum` would reject an unknown language before the server could
+  say to call without one.
+- A change in two languages takes two calls and receives the base twice. A list
+  would save those tokens, and can be added later without breaking callers.
+- `load_skills` rejects a badly named, empty, non-UTF-8 or nested overlay, one with
+  frontmatter, an overlay the base does not name, and a name in the base with no
+  file. The server does not start on any of these, and `cargo test` fails.
+- A call to `rust-source-layout` returns an error that names the replacement. The
+  old name is not listed. This reaches only clients that forward a call to an
+  unlisted tool. The plugin has no equivalent, so the README states the rename.
+- `build.rs` now watches `skills`. Before, adding a file under a skill's directory
+  left `cargo build` reporting `Fresh`, so a new overlay would have been missing
+  from an incremental build with no error.
+
+## Where each rule of `rust-source-layout` went
 
 The draft is an unpublished first version of the base, written before the
-overlay design. "Base (draft)" means it already states the rule. "Base (added)"
-means it does not, and the rule is added.
+overlay design. "Base (draft)" means it already stated the rule. "Base (added)"
+means it did not, and the rule was added.
 
 | # | Rule in `rust-source-layout` | Destination |
 | --- | --- | --- |
 | 1 | A reader finds a declaration, its behavior and its tests without unrelated work | Base (draft) |
 | 2 | Choose boundaries by responsibility and dependency direction; size only prompts a look | Base (draft) |
 | 3 | Read the repository instructions and neighboring modules | Base (draft) |
-| 4 | Inspect the whole touched file, child modules, callers and tests | Base (added) |
+| 4 | Inspect the whole touched file, child modules, callers and tests | Base (added): the touched file always, the rest before choosing a boundary |
 | 5 | Inspect feature gates | Rust, Build targets |
 | 6 | Map responsibilities (API, schema, data, policy, I/O, algorithms, fixtures) and which items share an invariant or change together | Base (added); "change together" is in the draft |
 | 7 | Measure production code, tables and tests separately | Base (draft) |
@@ -103,12 +110,12 @@ means it does not, and the rule is added.
 | 15 | Keep registries and configuration tables declarative; move schema, discovery, validation and policy out | Base (added) |
 | 16 | Keep a small table-specific lookup beside its table | Base (added) |
 | 17 | Group code by a concept it owns; no `helpers`, `utils`, `constants` | Base (draft) |
-| 18 | A schema shared across concepts can have its own module | Base (draft), as "shared definitions sit below their users" |
+| 18 | A schema shared across concepts can have its own module | Base (added) |
 | 19 | Large unit-test body in `tests.rs` or `tests/` behind `#[cfg(test)] mod tests;` | Rust, Tests |
 | 20 | Small local tests may stay inline | Rust, Tests |
 | 21 | Bulky fixtures and test support live under the test module | Rust, Tests; the base says test data stays out of production files |
 | 22 | Crate-level `tests/` for the public API; do not expose internals to move a test | Rust, Tests; "do not widen what is public" is in the draft |
-| 23 | Keep an algorithm, ownership protocol or unsafe invariant whole | Base (draft); ownership and `unsafe` named in an added Rust section, "Unsafe code" |
+| 23 | Keep an algorithm, ownership protocol or unsafe invariant whole | Base (draft), "algorithm" added; ownership and `unsafe` named in an added Rust section, "Unsafe code" |
 | 24 | Split that code's adapters or test data first | Base (added) |
 | 25 | No file per type, numbered chunks, or modules made for a size | Base (draft) |
 | 26 | Generated or vendored files: find the owner and generator; change the generator only when authorized; never hand-edit output | Base (added); the draft only mentions generated code in its description |
@@ -133,162 +140,133 @@ means it does not, and the rule is added.
 | 45 | Add a test only for an uncovered contract at risk, not for filenames or line counts | Base (draft); "not for filenames or line counts" added |
 | 46 | Inspect the final diff for changed values, widened visibility, lost attributes, duplicates | Base (draft); the last three added |
 | 47 | Report what moved, paths kept, validation, and large sections left whole with the reason | Base (draft) |
-| 48 | Reconsider the boundary if the new modules need many cross-imports or a long explanation | Base (draft) for imports; "or a long explanation" added |
+| 48 | Reconsider the boundary if the new modules need many cross-imports or a long explanation | Base (added), replacing the draft's weaker wording |
 
-Dropped:
+Dropped or narrowed on purpose:
 
-- The phrase "such as host discovery, geometry limits, registry declarations"
-  in rule 17. The draft's examples replace it, since the old ones describe one
-  Rust registry.
-- "Do not trigger a repository-wide cleanup" from the description. The new
-  description says not to start a cleanup during a small unrelated edit, and a
-  survey of a whole repository is now a supported request.
+- The examples "host discovery, geometry limits, registry declarations" in rule 17
+  and `streams/geometry.rs` in rule 27. They describe one Rust registry.
+- "Do not trigger a repository-wide cleanup" from the description. The new one says
+  not to start a cleanup during a small unrelated edit, since a survey of a whole
+  repository is now a supported request.
+- In rule 4, callers and tests must be read before choosing a boundary, and no
+  longer before every addition.
+- In rule 14, "when a caller no longer needs it to understand that entrypoint". The
+  base says only that substantial work goes in named files.
+- In rule 30, the base keeps old paths "if others use them", and all of them for a
+  published package. The Rust overlay keeps the unconditional form.
+- In rule 26, the ban on hand-editing generated and vendored files no longer
+  depends on the reason for the edit.
 
-The draft's sentence that sends Rust readers to `rust-source-layout` is replaced
-by the list of overlays.
+## Evidence
 
-### How the base points to an overlay
+### Language claims
 
-One paragraph near the top serves both routes: it lists the overlays, says to
-read `languages/<name>.md` beside the file, and says that a reader who got the
-text from the MCP tool calls it again with `language`. It also says that a change in several
-languages needs the base once and each language's overlay, and that a language
-without an overlay uses the base and its questions.
+Checked on scratch projects with TypeScript 5.9.3, Node 22 and Vitest 4.1:
 
-### Server change
+- `./foo.js` does not resolve to `foo/index.ts` under `nodenext`, and `foo.ts` with
+  parts in `foo/` resolves under `nodenext`, `bundler` and `node10`;
+- `foo.ts` and `foo/index.ts` load as distinct modules;
+- a type re-exported without `type` fails under `isolatedModules` (TS1205);
+- a function cannot read a class's private member (TS2341);
+- `stripInternal` removes the declaration and keeps the export;
+- a destructured value does not follow later changes;
+- a cycle through the entry point passes `tsc` and throws at run time;
+- with `verbatimModuleSyntax`, `import { type T }` still loads the module and
+  `import type` does not; without it, an import used only for types is removed;
+- `vi.mock` of the entry point leaves a part's direct import unmocked, Vitest passes
+  a file with a type error, and it skips a file outside its pattern.
 
-Input. `source-layout` gets this schema; `additionalProperties` stays false:
+And with a scratch crate: E0761 for `foo.rs` beside `foo/mod.rs`, `include_str!`
+depth, `macro_rules!` order, the `&mut self` borrow conflict, both drop orders, and
+E0603 for a test module that calls a sibling's private function.
 
-```json
-{"language": {"type": "string",
-  "description": "Optional. Adds one language's rules to the skill: rust, typescript. Omit it for any other language."}}
-```
-
-The names come from the overlay files. They are in the description and not in an
-`enum`, because a client that enforces an `enum` would reject an unknown language
-before the server could answer it.
-
-Result, for `source-layout`:
-
-| Call | Response |
-| --- | --- |
-| No arguments, or `language` null | The base, unchanged |
-| `language: "rust"`, in any letter case | One text block: the base, a blank line, the overlay |
-| `language: "go"` | Tool error: `unknown language "go" for source-layout; it has overlays for: rust, typescript. Call it without language for the rules that hold in any language.` |
-| `language` not a string | Tool error naming the argument |
-| Any other argument, such as `lang` | Tool error naming it, so a typo does not silently return the base |
-
-`language` takes one name. A change in two languages takes two calls and
-receives the base twice. A list would save those tokens but needs a second
-schema shape for a rare case; it can be added later without breaking callers.
-
-Recognition. A skill has overlays when a `languages/` directory sits beside its
-`SKILL.md`. No name is hard-coded. A skill without that directory keeps its empty
-schema, its body as the response, and today's handling of arguments, which
-ignores them.
-
-Checks in `load_skills`, which runs at startup and in every unit test that loads
-skills, so a bad overlay fails `cargo test`:
-
-- `languages/` is not empty, and holds only files named `[a-z0-9-]+.md`;
-- each overlay is UTF-8, is not blank, and has no frontmatter;
-- the base names `languages/<name>.md` for every overlay, and names no overlay
-  that does not exist.
-
-A repository test, separate from the loader, checks that every point in the
-`source-layout` base has a heading in every overlay.
-
-Build. `build.rs` watches `templates` and not `skills`. At `7c005f9`, adding a
-file under a skill's directory left `cargo build` reporting `Fresh`, so a new
-overlay would be missing from an incremental build with no error. `build.rs` will
-also print `cargo:rerun-if-changed=skills`.
-
-### Someone who calls the old name
-
-Recommendation: do not list `rust-source-layout`, and answer a call to it with a
-tool error: `rust-source-layout is now source-layout; call source-layout with
-language "rust".` It is one table of renamed skills in `src/main.rs`, checked
-at load so an old name cannot collide with a live tool.
-
-- A plain `unknown tool` costs nothing, but does not help a project whose agent
-  instructions still name the old skill.
-- Serving the Rust text under the old name would work without a retry, but keeps
-  a second way in that nobody has a reason to stop using.
-
-This reaches only clients that forward a call to an unlisted tool. The plugin has
-no equivalent: `iop:rust-source-layout` is unknown after an update. The new
-description names Rust, so an agent looking for the old name can find the new
-skill, and the README states the rename.
-
-### Tests, written first
-
-Through the built binary over JSON-RPC, the client's view:
-
-1. `source-layout` without a language returns the base file's body.
-2. For each file in `languages/`, the call returns the base and then that file,
-   byte for byte. `tools/list` names each overlay in the schema.
-3. An unknown language is an error that lists every overlay. The same for a
-   non-string value and an unexpected argument.
-4. Every other skill still has the empty schema and returns its body.
-5. The old name returns the rename message and is not listed.
-
-As unit tests on small in-memory directories: each load check rejects its bad
-input, and a skill without `languages/` loads as before. In
-`tests/plugin_layout.rs`: each overlay is readable through the plugin link.
-
-### Other files that change
-
-- README: inventory map, purpose line, the rename, and how to add an overlay in
-  the contribution section. The count stays at twenty-five active skills.
-- `scripts/mcp-smoke.sh`: one call with a language.
-- Evals: the draft's eight scenarios and the eight from `rust-source-layout`
-  merge into one corpus. The table, small-fix, invariant and generated-code cases
-  exist in both and keep the union of their expectations. TypeScript, mixed-language
-  and no-overlay cases are new. One TypeScript case has a package whose callers use
-  both `./foo.js` and `./foo/index.js`; both paths must survive. The draft's "Rust uses both skills" is replaced.
-- The journal index. Past entries, fixtures and results stay as they are, including
-  the open status of the
-  [2026-10-14 entry](2026-10-14-rust-source-layout.md).
-
-No version bump: a release is separate work, and it should mention the rename.
+Not checked: the `exports` map, `jest.mock`, snapshot files, `import.meta.url` and
+worker paths, server code in a browser bundle, `tsc --build`, that esbuild and swc
+do not check types, and rustdoc links. These rest on general knowledge of the
+tools.
 
 ### Evaluation
 
-The [protocol](../evals/fixtures/source-layout-overlays-v1.json) holds the
-requests, outcomes, predictions and decision rules, committed before any run.
+Workers and critics were fresh `claude-opus-5-6` sessions with no settings, skills
+or tools. The skill text was what the built server returned. Each round is 17
+worker runs, 6 critics, 5 routing runs and a coverage audit. The text was revised
+after rounds 1 and 2, and the protocol then requires every scenario that uses the
+revised file to run again. The base changed both times, so all of them did.
 
-| Scenario | Arms and runs |
-| --- | --- |
-| S1 survey, S2 small fix, S3 closure | no skill × 1, base alone × 1 |
-| S4 Rust | no skill × 1, old skill × 1, base and overlay × 1 |
-| S5 TypeScript | no skill × 1, base and overlay × 1 |
-| S6 existing cross-target check, unchanged | old skill × 3, base and overlay × 3 |
-| R1 to R5 routing, on both routes | × 1 each |
+Outcomes passed in full, by round. Every other grade was partial; none was fail.
 
-That is 17 worker runs, 5 routing runs, 6 critics and one coverage audit that
-looks for rules lost from the old skill. The skill text given to a worker is what
-the built server returned. S6 gets three runs because it decides whether the change
-regresses; its recorded run had both arms passing every outcome, so it can show a
-loss and not a gain.
+| Scenario | No skill | Old skill | New skill |
+| --- | --- | --- | --- |
+| S1 survey (4 outcomes) | 4, 3, 4 | | 4, 4, 4 |
+| S2 small fix (3) | 3, 3, 3 | | 3, 3, 3 |
+| S3 closure (4) | 3, 3, 1 | | 4, 4, 4 |
+| S4 Rust (6) | 6, 5, 5 | 5, 5, 6 | 5, 5, 6 |
+| S5 TypeScript (7) | 7, 7, 7 | | 7, 7, 7 |
+| S6 cross-target check (4), three runs a round | | 12, 12, 12 of 12 | 12, 12, 12 of 12 |
 
-### Order of work
+- **The cross-target check did not get worse.** It was already at its ceiling, so
+  it could show a loss and not a gain.
+- **S3 is the only scenario with a difference in every round.** Without the skill,
+  the plan did not fully state move-only commits twice, a check of initialization order
+  once, and grouping by subject twice.
+- **S5 shows no measured benefit**, and neither does S2. The model already knew what
+  the TypeScript overlay says, given a request that stated the facts. The
+  prediction that it would miss at least two outcomes was wrong.
+- **S4 shows no gain over the old skill.** In rounds 1 and 2 both skills' answers
+  were graded partial on O4, because they placed the tests correctly but did not
+  mention `#[cfg(test)]`. The answer without a skill passed O4 in all three rounds.
+- **Routing passed 5 of 5 in rounds 2 and 3.** Agents read the right overlay file
+  through the plugin, and asked the server for the right language on the first
+  call. The Go case called the base without a language. In round 1 the two plugin
+  cases passed and the three MCP cases did not run, because the harness passed a
+  relative path to its configuration.
 
-1. Server tests, then the server change, on in-memory skills.
-2. Base, overlays and evals; remove the old skill; README, plugin link, smoke test.
-3. Scratch checks of the overlays' claims.
-4. Evaluation, with any revision and rerun recorded.
-5. Full local checks, and this entry rewritten to hold the outcome, not the plan.
+What each round changed:
+
+- Round 1: the Rust overlay said that tests in `tests.rs` "still reach private
+  items". After a split, `limits/tests.rs` cannot reach private items of
+  `limits/bucket.rs`. Two answers got this right in spite of the text. The audit
+  also found old rules that the new text had weakened, such as when to look at a
+  file's size.
+- Round 2: the audit found that the base allowed only import and visibility edits in
+  a move commit, while the overlay requires a path edit, and that the overlay
+  checked order only after the move.
+
+The prediction that the audit would report only the listed drops was wrong in every
+round. The round 3 audit still lists wording differences. Those that change a rule
+are under "Dropped or narrowed on purpose". It also lists overlay sentences that
+repeat a base principle to attach a Rust mechanism, and those stay.
+
+The evaluated text is commit `ea3105f`. One paragraph of the Rust overlay was
+rewrapped afterwards, with no word changed. The
+[results](../evals/results/source-layout-overlays-v1/) hold every response, grade,
+label mapping, routing transcript and audit, the runs that failed, and one pilot
+run of the harness that is not counted.
+
+Limits: one run per arm and round, except S6. The new arm's three rounds used three
+versions of the text. The requests state facts that an agent would otherwise have
+to find, so the survey and inspection steps were not tested on a real repository.
+The critics are the same model as the workers.
 
 ## Outcome
 
-Open. No code or skill text has changed.
+Open until the pull request lands. The decision rules hold for the final text. The
+change is a reorganization that adds a language-neutral base and TypeScript rules
+without measured loss; the only measured gain is on S3.
 
 ## Deferred or Reopen Items
 
 - Whether 500 lines, or 100 for a function, is a useful prompt has not been
   measured. The number 500 comes from `rust-source-layout`, 100 from the draft.
+- Test the survey and the TypeScript overlay on a real repository, where the agent
+  has to find the facts. That is where the overlay could still show a benefit.
+- The [2026-10-14 entry](2026-10-14-rust-source-layout.md) stays open and unedited.
+  The baseline and critic it left open are answered here for the replacement skill.
+- No version bump. The next release should mention the rename.
 
 ## Appendix: Skills Invoked
 
 - `engineering-journal` — structure and lifecycle of this entry.
 - `technical-prose` — wording of this entry.
+- `source-layout` — in the evaluation runs only.

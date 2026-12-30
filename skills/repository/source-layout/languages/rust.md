@@ -48,13 +48,14 @@ things change:
 ## Tests
 
 Move a large unit-test body to `tests.rs` or `tests/` under the module it tests,
-loaded from that module with `#[cfg(test)] mod tests;`. A test module reaches the
-private items of the modules above it, not those of a sibling. After a split,
-tests of `limits/bucket.rs` go in `limits/bucket/tests.rs`: from
+loaded from that module with `#[cfg(test)] mod tests;`. A test module reaches
+the private items of the modules above it, not those of a sibling. After a
+split, tests of `limits/bucket.rs` go in `limits/bucket/tests.rs`: from
 `limits/tests.rs` they no longer compile without wider visibility. Keep small
-tests inline when they remain easy to read. Put bulky fixtures, witness data, and shared test
-support under that test module. The crate-level `tests/` directory is for tests of the public API; do not
-expose internals to move a unit test there.
+tests inline when they remain easy to read. Put bulky fixtures, witness data,
+and shared test support under that test module. The crate-level `tests/`
+directory is for tests of the public API; do not expose internals to move a unit
+test there.
 
 ## Order and position
 
